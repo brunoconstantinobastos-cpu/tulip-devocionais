@@ -103,6 +103,9 @@
   .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; color: var(--muted); font-size: 13.5px; margin-bottom: 24px; }
   .ref { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 4px 12px; font-size: 13px; color: var(--text); display: inline-flex; gap: 6px; align-items: center; }
   .ref svg { width: 14px; height: 14px; color: var(--accent); }
+  a.ref { text-decoration: none; }
+  a.ref:hover { border-color: var(--accent); }
+  .ref-ver { font-size: 11px; font-weight: 600; color: var(--accent); letter-spacing: .03em; }
   details.roteiro { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin-bottom: 30px; }
   details.roteiro summary { cursor: pointer; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); list-style: none; display: flex; justify-content: space-between; }
   details.roteiro summary::after { content: "+"; font-size: 16px; line-height: 1; }
@@ -302,6 +305,37 @@ const isRead = d => !!state.read[d.data];
 
 $("#autoria").textContent = `${TOTAL} devocionais · ${AUTOR}`;
 
+/* ---------------- Link para a Bíblia (YouVersion / bible.com) ----------------
+   Tradução escolhida: ARA (Almeida Revista e Atualizada), código 1608 no bible.com.
+   Só abre o site/app do YouVersion; nenhum texto bíblico é copiado para o Tulip. */
+const BIBLIA = { id: 1608, sigla: "ARA" };
+const LIVROS = {
+  "genesis": "GEN", "exodo": "EXO", "levitico": "LEV", "numeros": "NUM", "deuteronomio": "DEU",
+  "josue": "JOS", "juizes": "JDG", "rute": "RUT", "1 samuel": "1SA", "2 samuel": "2SA",
+  "1 reis": "1KI", "2 reis": "2KI", "1 cronicas": "1CH", "2 cronicas": "2CH", "esdras": "EZR",
+  "neemias": "NEH", "ester": "EST", "jo": "JOB", "salmos": "PSA", "salmo": "PSA", "proverbios": "PRO",
+  "eclesiastes": "ECC", "cantares": "SNG", "canticos": "SNG", "isaias": "ISA", "jeremias": "JER",
+  "lamentacoes": "LAM", "ezequiel": "EZK", "daniel": "DAN", "oseias": "HOS", "joel": "JOL",
+  "amos": "AMO", "obadias": "OBA", "jonas": "JON", "miqueias": "MIC", "naum": "NAM",
+  "habacuque": "HAB", "sofonias": "ZEP", "ageu": "HAG", "zacarias": "ZEC", "malaquias": "MAL",
+  "mateus": "MAT", "marcos": "MRK", "lucas": "LUK", "joao": "JHN", "atos": "ACT",
+  "romanos": "ROM", "1 corintios": "1CO", "2 corintios": "2CO", "galatas": "GAL", "efesios": "EPH",
+  "filipenses": "PHP", "colossenses": "COL", "1 tessalonicenses": "1TH", "2 tessalonicenses": "2TH",
+  "1 timoteo": "1TI", "2 timoteo": "2TI", "tito": "TIT", "filemom": "PHM", "hebreus": "HEB",
+  "tiago": "JAS", "1 pedro": "1PE", "2 pedro": "2PE", "1 joao": "1JN", "2 joao": "2JN",
+  "3 joao": "3JN", "judas": "JUD", "apocalipse": "REV"
+};
+// "Filipenses 1.1-2" → https://www.bible.com/pt/bible/1608/PHP.1.1-2.ARA
+function linkBiblia(ref) {
+  const m = String(ref).trim().match(/^([1-3]?\s*[A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+)?)\s+(\d+)(?:[.:](\d+(?:-\d+)?))?$/);
+  if (!m) return null;
+  const nome = m[1].normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ");
+  const livro = LIVROS[nome];
+  if (!livro) return null;
+  const trecho = m[3] ? `${m[2]}.${m[3]}` : m[2];
+  return `https://www.bible.com/pt/bible/${BIBLIA.id}/${livro}.${trecho}.${BIBLIA.sigla}`;
+}
+
 /* ---------------- Lista de dias, agrupada por série ---------------- */
 // Rótulo curto na lista: o primeiro tópico do dia, sem a numeração ("1.", "Em primeiro lugar,")
 function rotulo(d) {
@@ -386,10 +420,13 @@ function renderArticle() {
     <div class="eyebrow">Dia ${d.dia}</div>
     <h2>${esc(d.tema)}</h2>
     <div class="meta">
-      <button class="ref" id="refBtn" title="Abrir referência bíblica">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5v14z"/><path d="M20 17v4H6.5A2.5 2.5 0 014 18.5"/></svg>
-        ${esc(d.textoBase)}
-      </button>
+      ${(() => {
+        const url = linkBiblia(d.textoBase);
+        const icone = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5v14z"/><path d="M20 17v4H6.5A2.5 2.5 0 014 18.5"/></svg>`;
+        return url
+          ? `<a class="ref" href="${url}" target="_blank" rel="noopener" title="Abrir ${esc(d.textoBase)} na Bíblia (ARA, YouVersion)">${icone}${esc(d.textoBase)} <span class="ref-ver">ARA ↗</span></a>`
+          : `<span class="ref">${icone}${esc(d.textoBase)}</span>`;
+      })()}
       <span>${d.seriePos}ª de ${d.serieTotal} nesta série</span>
       <span>${Math.max(2, Math.round(d.blocos.reduce((a, b) => a + b.x.split(/\s+/).length, 0) / 200))} min de leitura</span>
     </div>
@@ -413,7 +450,6 @@ function renderArticle() {
   renderDoneBtn();
   $("#prevBtn").onclick = () => prev && openDay(prev.dia);
   $("#nextBtn").onclick = () => next && openDay(next.dia);
-  $("#refBtn").onclick = () => toast("Abrir o texto bíblico: integração ainda a definir.");
   let t;
   $("#note").addEventListener("input", e => {
     if (e.target.value) state.notes[d.data] = e.target.value; else delete state.notes[d.data];
