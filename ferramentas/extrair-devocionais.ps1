@@ -1,0 +1,176 @@
+﻿<#
+  Extrai as devocionais de um PDF e gera app/dados/devocionais.js.
+  Requer Poppler (winget install --id oschwartz10612.Poppler -e).
+
+  Uso:
+    powershell -ExecutionPolicy Bypass -File ferramentas\extrair-devocionais.ps1 [-Pdf Devocionais.pdf]
+
+  O texto do autor não é reescrito: apenas as quebras de linha do PDF são
+  unidas em parágrafos e os cabeçalhos (texto base, tema, data) são separados.
+#>
+param(
+  [string]$Pdf = (Join-Path $PSScriptRoot "..\Devocionais.pdf"),
+  [string]$Saida = (Join-Path $PSScriptRoot "..\app\dados\devocionais.js")
+)
+$ErrorActionPreference = "Stop"
+
+# --- Localiza o pdftohtml do Poppler ---
+$exe = (Get-Command pdftohtml.exe -ErrorAction SilentlyContinue).Source
+if (-not $exe) {
+  $exe = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter pdftohtml.exe -ErrorAction SilentlyContinue |
+    Select-Object -First 1 -ExpandProperty FullName
+}
+if (-not $exe) { throw "pdftohtml não encontrado. Instale o Poppler." }
+
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ("tulip-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory $tmp | Out-Null
+& $exe -xml -i -q -enc UTF-8 (Resolve-Path $Pdf) (Join-Path $tmp "dev") | Out-Null
+
+$settings = New-Object Xml.XmlReaderSettings
+$settings.DtdProcessing = [Xml.DtdProcessing]::Ignore
+$reader = [Xml.XmlReader]::Create((Join-Path $tmp "dev.xml"), $settings)
+$xml = New-Object Xml.XmlDocument
+$xml.Load($reader); $reader.Close()
+Remove-Item $tmp -Recurse -Force
+
+# --- 1. Agrupa os trechos de texto em linhas (por página) ---
+$lines = New-Object System.Collections.Generic.List[object]
+foreach ($page in $xml.pdf2xml.page) {
+  $items = foreach ($t in $page.SelectNodes("text")) {
+    [pscustomobject]@{
+      top = [int]$t.top; left = [int]$t.left; w = [int]$t.width; h = [int]$t.height
+      txt = $t.InnerText; bold = [bool]$t.SelectSingleNode(".//b")
+    }
+  }
+  $pageLines = @()
+  foreach ($it in ($items | Sort-Object top, left)) {
+    $ln = $pageLines | Where-Object { [math]::Abs($_.top - $it.top) -le 6 -or ($it.h -lt 14 -and $it.top -ge $_.top - 2 -and $it.top -le $_.top + 12) } | Select-Object -First 1
+    if (-not $ln) { $ln = [pscustomobject]@{ page = [int]$page.number; top = $it.top; segs = @() }; $pageLines += $ln }
+    $ln.segs += $it
+  }
+  $maxRight = ($items | ForEach-Object { $_.left + $_.w } | Measure-Object -Maximum).Maximum
+  foreach ($ln in ($pageLines | Sort-Object top)) {
+    $segs = $ln.segs | Sort-Object left
+    $text = (($segs | ForEach-Object { $_.txt }) -join "")
+    $text = ($text -replace '\s+', ' ').Trim()
+    if (-not $text) { continue }
+    $nonSpace = $segs | Where-Object { $_.txt.Trim() }
+    $boldChars = ($nonSpace | Where-Object { $_.bold } | ForEach-Object { $_.txt.Trim().Length } | Measure-Object -Sum).Sum
+    $allChars = ($nonSpace | ForEach-Object { $_.txt.Trim().Length } | Measure-Object -Sum).Sum
+    # Partes em negrito dentro da linha (para destacar citações)
+    $runs = foreach ($s in $segs) { [pscustomobject]@{ t = $s.txt; b = $s.bold } }
+    $lines.Add([pscustomobject]@{
+      page = $ln.page; top = $ln.top
+      right = ($segs | ForEach-Object { $_.left + $_.w } | Measure-Object -Maximum).Maximum
+      maxRight = $maxRight
+      text = $text
+      allBold = ($allChars -gt 0 -and $boldChars -ge $allChars)
+      runs = @($runs)
+    })
+  }
+}
+
+# --- 2. Separa as devocionais e monta parágrafos ---
+function Normalize([string]$s) { ($s -replace '\s+', ' ').Trim() }
+function DateIso([string]$s) {
+  $m = [regex]::Match($s, '(\d{1,2})[./](\d{1,2})[./](\d{2,4})')
+  if (-not $m.Success) { return $null }
+  $y = [int]$m.Groups[3].Value; if ($y -lt 100) { $y += 2000 }
+  return "{0:D4}-{1:D2}-{2:D2}" -f $y, [int]$m.Groups[2].Value, [int]$m.Groups[1].Value
+}
+$secoes = '^(Aplicação|Conclusão|Oração)\s*[.:]?$'
+
+$devs = New-Object System.Collections.Generic.List[object]
+$cur = $null; $para = $null; $prev = $null
+
+function Close-Para {
+  if ($script:para) {
+    $runs = @(); $txt = ""
+    foreach ($r in $script:para.runs) {
+      $t = $r.t
+      if ($txt -eq "" ) { $t = $t.TrimStart() }
+      $txt += $t; $runs += [pscustomobject]@{ t = $t; b = $r.b }
+    }
+    # Normaliza espaços e recalcula faixas em negrito sobre o texto final
+    $out = ""; $bold = @()
+    foreach ($r in $runs) {
+      $piece = ($r.t -replace '\s+', ' ')
+      if ($out.EndsWith(" ") -and $piece.StartsWith(" ")) { $piece = $piece.Substring(1) }
+      $s = $out.Length; $out += $piece
+      if ($r.b -and $piece.Trim()) {
+        $lead = $piece.Length - $piece.TrimStart().Length
+        $trail = $piece.Length - $piece.TrimEnd().Length
+        $bs = $s + $lead; $be = $out.Length - $trail
+        if ($bold.Count -and $bold[-1][1] -ge $bs - 1) { $bold[-1][1] = $be } else { $bold += , @($bs, $be) }
+      }
+    }
+    $trimmed = $out.TrimEnd()
+    $bold = @($bold | Where-Object { $_[0] -lt $trimmed.Length } | ForEach-Object { , @($_[0], [math]::Min($_[1], $trimmed.Length)) })
+    $block = [ordered]@{ t = "p"; x = $trimmed }
+    # Parágrafo todo em negrito não precisa de faixas
+    if ($bold.Count -and -not ($bold.Count -eq 1 -and $bold[0][0] -eq 0 -and $bold[0][1] -ge $trimmed.Length)) { $block.b = $bold }
+    elseif ($bold.Count) { $block.forte = $true }
+    if ($trimmed) { $script:cur.blocos += $block }
+    $script:para = $null
+  }
+}
+
+foreach ($l in $lines) {
+  $t = $l.text
+  if ($t -match '^5ª Igreja Presbiteriana') { continue }
+  if ($t -match 'DEVOCIONAL DO CULTO EM\s*(.+)$') {
+    if ($cur) { Close-Para; $devs.Add($cur) }
+    $cur = [ordered]@{ culto = (DateIso $Matches[1]); dataTexto = ""; data = $null; textoBase = ""; tema = ""; blocos = @(); bencao = ""; autor = ""; pagina = $l.page }
+    $para = $null; $prev = $l; continue
+  }
+  if (-not $cur) { continue }
+  $noCabecalho = -not $cur.data -and $cur.blocos.Count -eq 0 -and -not $para
+  if ($noCabecalho -and $t -cmatch '^Texto base:\s*(.+)$') { $cur.textoBase = Normalize $Matches[1]; $prev = $l; continue }
+  if ($noCabecalho -and $t -cmatch '^Tema\s*:\s*(.+)$') { $cur.tema = Normalize $Matches[1]; $prev = $l; continue }
+  if ($noCabecalho -and $t -cmatch '^Data:\s*(.+)$') { $cur.dataTexto = Normalize $Matches[1]; $cur.data = DateIso $Matches[1]; $prev = $l; continue }
+  if ($t -match '^Deus te aben\S{1,2}oe!?$') { Close-Para; $cur.bencao = $t; $prev = $l; continue }
+  if ($t -match '^Pr\.? Eliezer$') { Close-Para; $cur.autor = $t; $prev = $l; continue }
+
+  $gap = if ($prev -and $prev.page -eq $l.page) { $l.top - $prev.top } else { 0 }
+  $prevShort = $prev -and ($prev.right -lt $prev.maxRight - 45)
+  # Fim de parágrafo: linha anterior curta e terminada em pontuação final
+  $prevEnd = $prevShort -and ($prev.text -match '[.!?:;”"»)]\s*$')
+  $isSection = $t -match $secoes
+  $isQuote = $t -match '^[“”"''(\[]'
+  # Tópicos numerados ("1.", "2º", "A.", "Em primeiro lugar") nem sempre estão em negrito no PDF
+  $isNumbered = ($t -match '^(\d+\s*[.º]|[A-D]\.\s|Em (primeiro|segundo|terceiro|quarto) lugar)') -and
+                ($l.allBold -or $t.TrimEnd().EndsWith(".")) -and (-not $para -or $prevEnd -or $gap -gt 38)
+  $isHeading = $isSection -or $isNumbered -or ($l.allBold -and -not $isQuote -and ($l.right -lt $l.maxRight - 45) -and (-not $para -or $prevShort -or $gap -gt 38))
+
+  if ($isHeading) {
+    Close-Para
+    $cur.blocos += [ordered]@{ t = "h"; x = ($t -replace '\s*[.:]$', '').Trim(); secao = [bool]$isSection }
+    $prev = $l; continue
+  }
+  $newPara = (-not $para) -or $prevEnd -or $gap -gt 38
+  if ($newPara) { Close-Para; $para = @{ runs = @() } }
+  else {
+    # Junta com a linha anterior: hífen no fim da linha une sem espaço
+    $last = $para.runs[-1]
+    if ($last.t.TrimEnd().EndsWith("-")) { $last.t = $last.t.TrimEnd() } else { $para.runs += [pscustomobject]@{ t = " "; b = $false } }
+  }
+  foreach ($r in $l.runs) { $para.runs += [pscustomobject]@{ t = $r.t; b = $r.b } }
+  $prev = $l
+}
+if ($cur) { Close-Para; $devs.Add($cur) }
+
+# --- 3. Ordena por data e numera como Dia 1, Dia 2… ---
+$ordered = $devs | Sort-Object { $_.data }
+$i = 0
+$final = foreach ($d in $ordered) {
+  $i++
+  $d.dia = $i
+  $d
+}
+
+$json = ConvertTo-Json @($final) -Depth 8 -Compress
+$header = "// Gerado por ferramentas/extrair-devocionais.ps1 em $(Get-Date -Format 'yyyy-MM-dd HH:mm'). Não edite à mão.`n"
+New-Item -ItemType Directory -Force (Split-Path $Saida) | Out-Null
+[IO.File]::WriteAllText($Saida, $header + "window.DEVOCIONAIS = " + $json + ";`n", (New-Object Text.UTF8Encoding($false)))
+"{0} devocionais gravadas em {1}" -f $i, (Resolve-Path $Saida)
+$final | ForEach-Object { "Dia {0,2}  {1}  pág.{2,2}  {3}  |  {4}" -f $_.dia, $_.data, $_.pagina, $_.textoBase, $_.tema }

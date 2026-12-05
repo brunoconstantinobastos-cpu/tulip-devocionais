@@ -1,0 +1,8 @@
+# Repositório público: entram apenas o app, as ferramentas e a configuração de publicação.
+# Material de origem e documentos internos ficam só no computador.
+/*
+!/app/
+!/ferramentas/
+!/.github/
+!/.gitignore
+!/README.md

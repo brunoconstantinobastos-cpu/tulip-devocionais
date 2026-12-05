@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tulip Devocionais</title>
+<meta name="theme-color" content="#F6F3ED">
+<meta name="description" content="Devocionais para leitura e estudo diário, com grifos e anotações.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icones/favicon-32.png">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tulip">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #F6F3ED; --surface: #FCFAF6; --surface-2: #EFEAE1;
+    --text: #2C2A27; --muted: #6F6A62; --line: #E2DCD1;
+    --accent: #A4485F; --accent-soft: #F3E3E7; --ok: #4F7A5A;
+    --hl-amarelo: rgba(240, 200, 70, .42); --hl-verde: rgba(120, 185, 120, .38);
+    --hl-azul: rgba(110, 160, 230, .36); --hl-rosa: rgba(232, 128, 158, .36);
+    --shadow: 0 8px 28px rgba(40, 30, 20, .12);
+    --font-size: 19px;
+  }
+  :root[data-theme="sepia"] {
+    --bg: #EFE5D2; --surface: #F6EEDF; --surface-2: #E6DAC3;
+    --text: #3A3024; --muted: #74674F; --line: #DCCDB1;
+    --accent: #95425A; --accent-soft: #EBD8D3;
+  }
+  :root[data-theme="escuro"] {
+    --bg: #1A1B1D; --surface: #222326; --surface-2: #2B2C30;
+    --text: #E4E0D8; --muted: #9B968D; --line: #34353A;
+    --accent: #DD8AA0; --accent-soft: #3A2B31; --ok: #8DBB97;
+    --hl-amarelo: rgba(230, 190, 60, .35); --hl-verde: rgba(110, 180, 110, .33);
+    --hl-azul: rgba(100, 150, 230, .36); --hl-rosa: rgba(225, 115, 150, .36);
+    --shadow: 0 8px 28px rgba(0, 0, 0, .45);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 15px; -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .app { display: grid; grid-template-columns: 340px 1fr; height: 100vh; height: 100dvh; }
+
+  /* ---------- Lista ---------- */
+  .sidebar { background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .brand { padding: 22px 20px 14px; }
+  .brand h1 { margin: 0; font-family: Literata, Georgia, serif; font-weight: 600; font-size: 22px; }
+  .brand h1 span { color: var(--accent); }
+  .brand p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .progress { padding: 0 20px 14px; }
+  .progress .bar { height: 6px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+  .progress .bar i { display: block; height: 100%; width: 0; background: var(--ok); border-radius: 99px; transition: width .3s; }
+  .progress small { display: flex; justify-content: space-between; margin-top: 6px; color: var(--muted); font-size: 12.5px; }
+  .progress small button { border: 0; background: none; color: var(--accent); font-size: 12.5px; padding: 0; font-weight: 500; }
+  .filters { display: flex; gap: 6px; padding: 0 20px 10px; }
+  .chip { border: 1px solid var(--line); background: transparent; border-radius: 99px; padding: 5px 12px; font-size: 13px; color: var(--muted); }
+  .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 500; }
+  .days { list-style: none; margin: 0; padding: 0 10px 24px; overflow-y: auto; flex: 1; }
+  .serie { padding: 18px 10px 6px; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+  .serie b { display: block; font-size: 13px; font-weight: 600; line-height: 1.35; }
+  .serie span { font-size: 12px; color: var(--muted); }
+  .day { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 10px; cursor: pointer; }
+  .day:hover { background: var(--surface-2); }
+  .day.active { background: var(--accent-soft); }
+  .day .num { font-weight: 600; font-size: 13px; color: var(--accent); min-width: 50px; }
+  .day .t { flex: 1; font-size: 13.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .day.read .num { color: var(--muted); }
+  .check {
+    appearance: none; width: 20px; height: 20px; margin: 0; flex: none;
+    border: 1.5px solid var(--line); border-radius: 6px; background: var(--surface); cursor: pointer;
+    display: grid; place-items: center;
+  }
+  .check:checked { background: var(--ok); border-color: var(--ok); }
+  .check:checked::after { content: ""; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+  .check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ---------- Leitor ---------- */
+  .main { display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
+  .toolbar {
+    display: flex; align-items: center; gap: 4px; padding: 10px 16px;
+    border-bottom: 1px solid var(--line); background: var(--bg); z-index: 5;
+  }
+  .toolbar .spacer { flex: 1; }
+  .icon-btn { border: 0; background: transparent; border-radius: 8px; padding: 7px 10px; color: var(--muted); font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+  .icon-btn:hover { background: var(--surface-2); color: var(--text); }
+  .icon-btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+  .icon-btn svg { width: 18px; height: 18px; flex: none; }
+  .back { display: none; }
+  .reader { overflow-y: auto; flex: 1; }
+  article { max-width: 680px; margin: 0 auto; padding: 40px 24px 80px; }
+  .eyebrow { color: var(--accent); font-weight: 600; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+  article h2 { font-family: Literata, Georgia, serif; font-weight: 600; font-size: calc(var(--font-size) * 1.5); line-height: 1.25; margin: 8px 0 12px; }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; color: var(--muted); font-size: 13.5px; margin-bottom: 24px; }
+  .ref { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 4px 12px; font-size: 13px; color: var(--text); display: inline-flex; gap: 6px; align-items: center; }
+  .ref svg { width: 14px; height: 14px; color: var(--accent); }
+  details.roteiro { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin-bottom: 30px; }
+  details.roteiro summary { cursor: pointer; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); list-style: none; display: flex; justify-content: space-between; }
+  details.roteiro summary::after { content: "+"; font-size: 16px; line-height: 1; }
+  details.roteiro[open] summary::after { content: "–"; }
+  details.roteiro ul { margin: 12px 0 2px; padding: 0; list-style: none; }
+  details.roteiro li { font-size: 15px; line-height: 1.5; margin-bottom: 8px; padding-left: 12px; border-left: 2px solid var(--accent-soft); }
+  .body p { font-family: Literata, Georgia, serif; font-size: var(--font-size); line-height: 1.75; margin: 0 0 1.1em; }
+  .body p strong { font-weight: 600; }
+  .body h3 { font-family: Literata, Georgia, serif; font-weight: 600; font-size: calc(var(--font-size) * 1.05); line-height: 1.4; margin: 1.8em 0 .6em; }
+  .body h4 { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 2.2em 0 .7em; }
+  .body .oracao { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 12px; padding: 16px 20px 4px; margin: 2em 0 1em; }
+  .body .oracao h4 { margin: 0 0 .5em; }
+  .body .oracao p { font-style: italic; }
+  .body p.speaking, .body h3.speaking { background: var(--accent-soft); border-radius: 6px; box-shadow: 0 0 0 6px var(--accent-soft); }
+  .assinatura { font-family: Literata, Georgia, serif; font-size: calc(var(--font-size) * .95); color: var(--muted); margin-top: 1.4em; }
+  .assinatura b { display: block; color: var(--text); font-weight: 600; margin-top: 2px; }
+  mark { color: inherit; border-radius: 3px; padding: 1px 0; cursor: pointer; }
+  mark[data-c="amarelo"] { background: var(--hl-amarelo); }
+  mark[data-c="verde"] { background: var(--hl-verde); }
+  mark[data-c="azul"] { background: var(--hl-azul); }
+  mark[data-c="rosa"] { background: var(--hl-rosa); }
+  section.box { margin-top: 36px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  section.box h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  textarea {
+    width: 100%; min-height: 110px; resize: vertical; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg); color: var(--text); padding: 12px 14px; font: 15px/1.6 Inter, system-ui, sans-serif;
+  }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  .saved { font-size: 12px; color: var(--muted); height: 16px; margin-top: 6px; }
+  .done-row { display: flex; justify-content: center; margin-top: 32px; }
+  .done-btn { border: 0; border-radius: 99px; padding: 12px 22px; background: var(--accent); color: #fff; font-weight: 600; }
+  :root[data-theme="escuro"] .done-btn { color: #1A1B1D; }
+  .done-btn.is-read { background: var(--surface-2); color: var(--ok); }
+  .nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 28px; }
+  .nav button { flex: 1; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 12px 14px; text-align: left; }
+  .nav button:last-child { text-align: right; }
+  .nav button:disabled { visibility: hidden; }
+  .nav small { display: block; color: var(--muted); font-size: 12px; }
+
+  /* ---------- Popover de grifo ---------- */
+  .hl-pop {
+    position: fixed; z-index: 20; display: none; gap: 6px; align-items: center;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 99px; padding: 6px 8px; box-shadow: var(--shadow);
+  }
+  .hl-pop.show { display: flex; }
+  .swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
+  .swatch[data-c="amarelo"] { background: #F0C846; }
+  .swatch[data-c="verde"] { background: #7DBB7D; }
+  .swatch[data-c="azul"] { background: #74A2E6; }
+  .swatch[data-c="rosa"] { background: #E8809E; }
+  .hl-pop .rm { border: 0; background: transparent; color: var(--muted); font-size: 13px; padding: 4px 8px; display: none; }
+  .hl-pop.editing .rm { display: inline; }
+
+  /* ---------- Menu de exibição ---------- */
+  .menu { position: absolute; right: 12px; top: 52px; z-index: 15; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 14px; width: 240px; display: none; }
+  .menu.show { display: block; }
+  .menu label { display: block; font-size: 12px; color: var(--muted); margin: 0 0 8px; text-transform: uppercase; letter-spacing: .05em; }
+  .seg { display: flex; gap: 6px; margin-bottom: 14px; }
+  .seg:last-child { margin-bottom: 0; }
+  .seg button { flex: 1; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 0; font-size: 13px; }
+  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 13.5px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 30; max-width: calc(100% - 32px); }
+  .toast.show { opacity: 1; }
+
+  /* ---------- Instalação ---------- */
+  .instalar { margin: 0 20px 14px; border: 1px dashed var(--accent); background: var(--accent-soft); color: var(--accent); border-radius: 12px; padding: 10px 12px; font-size: 13.5px; font-weight: 500; display: none; align-items: center; gap: 8px; text-align: left; width: calc(100% - 40px); }
+  .instalar.show { display: flex; }
+  .instalar svg { width: 18px; height: 18px; flex: none; }
+  .ios-dica { position: fixed; inset: auto 12px calc(12px + env(safe-area-inset-bottom)) 12px; z-index: 40; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 16px 18px; font-size: 14.5px; line-height: 1.55; display: none; }
+  .ios-dica.show { display: block; }
+  .ios-dica b { color: var(--accent); }
+  .ios-dica button { float: right; border: 0; background: none; color: var(--muted); font-size: 20px; line-height: 1; padding: 0 0 0 10px; }
+
+  /* Áreas seguras (entalhe e barra de gestos) quando instalado */
+  .brand { padding-top: max(22px, calc(env(safe-area-inset-top) + 12px)); }
+  .toolbar { padding-top: max(10px, env(safe-area-inset-top)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+  .days { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  article { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+
+  @media (max-width: 820px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { border-right: 0; }
+    .app[data-view="reader"] .sidebar { display: none; }
+    .app[data-view="list"] .main { display: none; }
+    .back { display: inline-flex; }
+    article { padding: 28px 16px 64px; }
+    .toolbar { padding: max(8px, env(safe-area-inset-top)) 8px 8px; }
+    .toolbar .lbl { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app" data-view="list">
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>Tulip <span>Devocionais</span></h1>
+      <p id="autoria"></p>
+    </div>
+    <div class="progress">
+      <div class="bar"><i id="progBar"></i></div>
+      <small><span id="progTxt"></span><button id="continuar"></button></small>
+    </div>
+    <button class="instalar" id="instalarBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+      Instalar o app neste aparelho
+    </button>
+    <div class="filters" role="group" aria-label="Filtrar dias">
+      <button class="chip" data-f="todos">Todos</button>
+      <button class="chip" data-f="pendentes">A ler</button>
+      <button class="chip" data-f="lidos">Lidos</button>
+    </div>
+    <ul class="days" id="days"></ul>
+  </aside>
+
+  <main class="main">
+    <div class="toolbar">
+      <button class="icon-btn back" id="backBtn" aria-label="Voltar para a lista">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+        <span>Dias</span>
+      </button>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="audioBtn" aria-pressed="false" title="Ouvir com a voz do aparelho">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7"/><path d="M19 5a10 10 0 010 14"/></svg>
+        <span class="lbl" id="audioLbl">Ouvir</span>
+      </button>
+      <button class="icon-btn" id="viewBtn" title="Exibição">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg>
+        <span class="lbl">Exibição</span>
+      </button>
+      <div class="menu" id="menu">
+        <label>Tema</label>
+        <div class="seg" id="themeSeg">
+          <button data-v="claro">Claro</button>
+          <button data-v="sepia">Sépia</button>
+          <button data-v="escuro">Escuro</button>
+        </div>
+        <label>Tamanho do texto</label>
+        <div class="seg" id="sizeSeg">
+          <button data-v="17">A</button>
+          <button data-v="19" style="font-size:15px">A</button>
+          <button data-v="21" style="font-size:17px">A</button>
+          <button data-v="23" style="font-size:19px">A</button>
+        </div>
+      </div>
+    </div>
+    <div class="reader" id="reader">
+      <article id="article"></article>
+    </div>
+  </main>
+</div>
+
+<div class="hl-pop" id="hlPop" role="toolbar" aria-label="Grifar trecho">
+  <button class="swatch" data-c="amarelo" aria-label="Grifar em amarelo"></button>
+  <button class="swatch" data-c="verde" aria-label="Grifar em verde"></button>
+  <button class="swatch" data-c="azul" aria-label="Grifar em azul"></button>
+  <button class="swatch" data-c="rosa" aria-label="Grifar em rosa"></button>
+  <button class="rm" id="rmHl">Remover</button>
+</div>
+<div class="toast" id="toast"></div>
+<div class="ios-dica" id="iosDica" role="dialog" aria-label="Como instalar no iPhone">
+  <button id="iosFechar" aria-label="Fechar">×</button>
+  Para instalar no iPhone ou iPad: toque em <b>Compartilhar</b> (o quadrado com a seta para cima) e depois em <b>Adicionar à Tela de Início</b>.
+</div>
+
+<script src="dados/devocionais.js"></script>
+<script>
+/* ------------------------------------------------------------------
+   Conteúdo: dados/devocionais.js, gerado por ferramentas/extrair-devocionais.ps1
+   a partir do PDF original. O texto do autor é exibido sem alterações.
+------------------------------------------------------------------- */
+const AUTOR = "Pr. Eliezer";
+const DAYS = window.DEVOCIONAIS || [];
+const TOTAL = DAYS.length;
+
+// Agrupa em séries (mesmo culto) para mostrar "1ª de 4 desta série"
+DAYS.forEach(d => {
+  const serie = DAYS.filter(x => x.culto === d.culto);
+  d.serieTotal = serie.length;
+  d.seriePos = serie.indexOf(d) + 1;
+  d.pontos = d.blocos.filter(b => b.t === "h" && !b.secao).map(b => b.x);
+});
+
+/* ---------------- Estado salvo neste aparelho ----------------
+   Chaves por data da devocional (estável mesmo se a numeração mudar). */
+const KEY = "tulip-devocionais-v1";
+const state = Object.assign({ read: {}, hl: {}, notes: {}, theme: "claro", size: 19, current: 1, filter: "todos" }, load());
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtData = iso => iso ? iso.split("-").reverse().join("/") : "";
+const app = $("#app");
+const dayBy = n => DAYS[n - 1];
+const isRead = d => !!state.read[d.data];
+
+$("#autoria").textContent = `${TOTAL} devocionais · ${AUTOR}`;
+
+/* ---------------- Lista de dias, agrupada por série ---------------- */
+// Rótulo curto na lista: o primeiro tópico do dia, sem a numeração ("1.", "Em primeiro lugar,")
+function rotulo(d) {
+  const p = (d.pontos[0] || d.tema).replace(/^(\d+\s*[.º]\s*-?\s*|[A-D]\.\s*|Em (primeiro|segundo|terceiro|quarto) lugar\s*[,:]?\s*)/i, "");
+  return p.charAt(0).toUpperCase() + p.slice(1);
+}
+function renderList() {
+  const ul = $("#days");
+  const items = DAYS.filter(d => state.filter === "todos" || (state.filter === "lidos") === isRead(d));
+  let html = "", lastSerie = null;
+  items.forEach(d => {
+    if (d.culto !== lastSerie) {
+      lastSerie = d.culto;
+      html += `<li class="serie"><b>${esc(d.tema)}</b><span>${esc(d.textoBase)}</span></li>`;
+    }
+    html += `
+      <li class="day ${isRead(d) ? "read" : ""} ${d.dia === state.current ? "active" : ""}" data-n="${d.dia}">
+        <span class="num">Dia ${d.dia}</span>
+        <span class="t">${esc(rotulo(d))}</span>
+        <input type="checkbox" class="check" ${isRead(d) ? "checked" : ""} aria-label="Marcar Dia ${d.dia} como lido">
+      </li>`;
+  });
+  ul.innerHTML = html || `<li style="padding:16px 10px;color:var(--muted)">Nenhum dia aqui ainda.</li>`;
+  const done = DAYS.filter(isRead).length;
+  $("#progBar").style.width = (TOTAL ? done / TOTAL * 100 : 0) + "%";
+  $("#progTxt").textContent = `${done} de ${TOTAL} dias lidos`;
+  const next = DAYS.find(d => !isRead(d));
+  const cont = $("#continuar");
+  cont.textContent = next ? `Continuar no Dia ${next.dia} →` : "Tudo lido ✓";
+  cont.onclick = () => next && openDay(next.dia);
+}
+$("#days").addEventListener("click", e => {
+  const li = e.target.closest(".day"); if (!li) return;
+  const n = +li.dataset.n;
+  if (e.target.classList.contains("check")) { setRead(n, e.target.checked); return; }
+  openDay(n);
+});
+document.querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => {
+  state.filter = b.dataset.f; save(); syncChips(); renderList();
+}));
+function syncChips() { document.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x.dataset.f === state.filter)); }
+
+function setRead(n, v) {
+  const d = dayBy(n);
+  if (v) state.read[d.data] = true; else delete state.read[d.data];
+  save(); renderList();
+  if (n === state.current) renderDoneBtn();
+}
+
+/* ---------------- Leitura ---------------- */
+function openDay(n) {
+  stopAudio(); hidePop();
+  state.current = n; save();
+  app.dataset.view = "reader";
+  renderArticle(); renderList();
+  $("#reader").scrollTop = 0;
+  document.querySelector(`.day[data-n="${n}"]`)?.scrollIntoView({ block: "nearest" });
+}
+
+function renderBody(d) {
+  let html = "", inPrayer = false;
+  d.blocos.forEach((b, i) => {
+    if (b.t === "h" && b.secao) {
+      if (inPrayer) { html += "</div>"; inPrayer = false; }
+      if (/^Ora/.test(b.x)) { html += `<div class="oracao"><h4>${esc(b.x)}</h4>`; inPrayer = true; }
+      else html += `<h4>${esc(b.x)}</h4>`;
+    } else if (b.t === "h") {
+      html += `<h3 data-i="${i}">${esc(b.x)}</h3>`;
+    } else {
+      html += `<p data-p="${i}">${paint(b, i)}</p>`;
+    }
+  });
+  if (inPrayer) html += "</div>";
+  return html;
+}
+
+function renderArticle() {
+  const d = dayBy(state.current);
+  if (!d) { $("#article").innerHTML = "<p>Nenhuma devocional encontrada.</p>"; return; }
+  const prev = dayBy(d.dia - 1), next = dayBy(d.dia + 1);
+  $("#article").innerHTML = `
+    <div class="eyebrow">Dia ${d.dia}</div>
+    <h2>${esc(d.tema)}</h2>
+    <div class="meta">
+      <button class="ref" id="refBtn" title="Abrir referência bíblica">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5v14z"/><path d="M20 17v4H6.5A2.5 2.5 0 014 18.5"/></svg>
+        ${esc(d.textoBase)}
+      </button>
+      <span>${d.seriePos}ª de ${d.serieTotal} nesta série</span>
+      <span>${Math.max(2, Math.round(d.blocos.reduce((a, b) => a + b.x.split(/\s+/).length, 0) / 200))} min de leitura</span>
+    </div>
+    ${d.pontos.length ? `
+    <details class="roteiro" id="roteiro">
+      <summary>Roteiro desta devocional</summary>
+      <ul>${d.pontos.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
+    </details>` : ""}
+    <div class="body" id="body">${renderBody(d)}</div>
+    <div class="assinatura">${esc(d.bencao || "")}<b>${esc(AUTOR)}</b></div>
+    <section class="box">
+      <h3>Minhas anotações</h3>
+      <textarea id="note" placeholder="Escreva aqui suas reflexões sobre esta leitura…">${esc(state.notes[d.data] || "")}</textarea>
+      <div class="saved" id="saved"></div>
+    </section>
+    <div class="done-row"><button class="done-btn" id="doneBtn"></button></div>
+    <div class="nav">
+      <button id="prevBtn" ${prev ? "" : "disabled"}><small>Anterior</small>${prev ? "Dia " + prev.dia : ""}</button>
+      <button id="nextBtn" ${next ? "" : "disabled"}><small>Próximo</small>${next ? "Dia " + next.dia : ""}</button>
+    </div>`;
+  renderDoneBtn();
+  $("#prevBtn").onclick = () => prev && openDay(prev.dia);
+  $("#nextBtn").onclick = () => next && openDay(next.dia);
+  $("#refBtn").onclick = () => toast("Abrir o texto bíblico: integração ainda a definir.");
+  let t;
+  $("#note").addEventListener("input", e => {
+    if (e.target.value) state.notes[d.data] = e.target.value; else delete state.notes[d.data];
+    save();
+    clearTimeout(t); $("#saved").textContent = "Salvo";
+    t = setTimeout(() => $("#saved").textContent = "", 1500);
+  });
+}
+function renderDoneBtn() {
+  const b = $("#doneBtn"); if (!b) return;
+  const r = isRead(dayBy(state.current));
+  b.classList.toggle("is-read", r);
+  b.textContent = r ? "✓ Dia lido" : "Marcar como lido";
+  b.onclick = () => setRead(state.current, !r);
+}
+$("#backBtn").onclick = () => { stopAudio(); hidePop(); app.dataset.view = "list"; };
+
+/* ---------------- Negrito do original + grifos ----------------
+   Grifo = { p: índice do bloco, s: início, e: fim, c: cor } (posições no texto do parágrafo). */
+function hlFor(d) { return state.hl[d.data] || (state.hl[d.data] = []); }
+function paint(block, pi) {
+  const text = block.x;
+  const d = dayBy(state.current);
+  const hls = (state.hl[d.data] || []).filter(h => h.p === pi);
+  const bold = block.forte ? [[0, text.length]] : (block.b || []);
+  const cuts = new Set([0, text.length]);
+  hls.forEach(h => { cuts.add(h.s); cuts.add(h.e); });
+  bold.forEach(([s, e]) => { cuts.add(s); cuts.add(e); });
+  const pts = [...cuts].filter(x => x >= 0 && x <= text.length).sort((a, b) => a - b);
+  let out = "";
+  for (let k = 0; k < pts.length - 1; k++) {
+    const s = pts[k], e = pts[k + 1];
+    let seg = esc(text.slice(s, e));
+    if (bold.some(([bs, be]) => s >= bs && e <= be)) seg = `<strong>${seg}</strong>`;
+    const h = hls.find(h => s >= h.s && e <= h.e);
+    if (h) seg = `<mark data-c="${h.c}" data-s="${h.s}">${seg}</mark>`;
+    out += seg;
+  }
+  return out;
+}
+function repaintParagraph(pi) {
+  const el = document.querySelector(`#body p[data-p="${pi}"]`);
+  if (el) el.innerHTML = paint(dayBy(state.current).blocos[pi], pi);
+}
+function offsetIn(el, node, off) {
+  const r = document.createRange(); r.selectNodeContents(el); r.setEnd(node, off);
+  return r.toString().length;
+}
+
+const pop = $("#hlPop");
+let pending = null; // { p, s, e } ou { edit: grifo }
+function showPop(rect, editing) {
+  pop.classList.toggle("editing", !!editing);
+  pop.classList.add("show");
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  const x = Math.max(8, Math.min(rect.left + rect.width / 2 - w / 2, innerWidth - w - 8));
+  let y = rect.bottom + 10;
+  if (y + h > innerHeight - 8) y = rect.top - h - 10;
+  pop.style.left = x + "px"; pop.style.top = y + "px";
+}
+function hidePop() { pop.classList.remove("show"); pending = null; }
+
+document.addEventListener("selectionchange", () => {
+  const sel = getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) { if (pending && !pending.edit) hidePop(); return; }
+  const r = sel.getRangeAt(0);
+  const pa = (r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement)?.closest("#body p");
+  const pb = (r.endContainer.nodeType === 1 ? r.endContainer : r.endContainer.parentElement)?.closest("#body p");
+  if (!pa || pa !== pb) { hidePop(); return; }
+  const s = offsetIn(pa, r.startContainer, r.startOffset);
+  const e = offsetIn(pa, r.endContainer, r.endOffset);
+  if (e - s < 1) return;
+  pending = { p: +pa.dataset.p, s, e };
+  showPop(r.getBoundingClientRect(), false);
+});
+
+document.addEventListener("click", e => {
+  const m = e.target.closest("#body mark");
+  if (m && getSelection().isCollapsed) {
+    const pi = +m.closest("p").dataset.p, s = +m.dataset.s;
+    const h = hlFor(dayBy(state.current)).find(x => x.p === pi && x.s === s);
+    if (h) { pending = { edit: h }; showPop(m.getBoundingClientRect(), true); }
+    return;
+  }
+  if (!e.target.closest("#hlPop") && !e.target.closest("#body")) hidePop();
+  if (!e.target.closest("#menu") && !e.target.closest("#viewBtn")) $("#menu").classList.remove("show");
+});
+
+pop.addEventListener("mousedown", e => e.preventDefault()); // mantém a seleção
+pop.querySelectorAll(".swatch").forEach(b => b.addEventListener("click", () => {
+  if (!pending) return;
+  const d = dayBy(state.current);
+  if (pending.edit) {
+    pending.edit.c = b.dataset.c; save(); repaintParagraph(pending.edit.p);
+  } else {
+    const { p, s, e } = pending;
+    const kept = [];
+    hlFor(d).forEach(h => {
+      if (h.p !== p || h.e <= s || h.s >= e) { kept.push(h); return; }
+      if (h.s < s) kept.push({ ...h, e: s });
+      if (h.e > e) kept.push({ ...h, s: e });
+    });
+    kept.push({ p, s, e, c: b.dataset.c });
+    state.hl[d.data] = kept; save();
+    getSelection().removeAllRanges();
+    repaintParagraph(p);
+  }
+  hidePop();
+}));
+$("#rmHl").addEventListener("click", () => {
+  if (!pending?.edit) return;
+  const d = dayBy(state.current), h = pending.edit;
+  state.hl[d.data] = hlFor(d).filter(x => x !== h);
+  if (!state.hl[d.data].length) delete state.hl[d.data];
+  save(); repaintParagraph(h.p); hidePop();
+});
+$("#reader").addEventListener("scroll", () => { if (pending?.edit) hidePop(); });
+
+/* ---------------- Áudio: voz sintética do aparelho (provisório) ---------------- */
+let speaking = false;
+function stopAudio() {
+  speaking = false;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  document.querySelectorAll("#body .speaking").forEach(p => p.classList.remove("speaking"));
+  $("#audioBtn").setAttribute("aria-pressed", "false");
+  $("#audioLbl").textContent = "Ouvir";
+}
+$("#audioBtn").onclick = () => {
+  if (!("speechSynthesis" in window)) { toast("Este aparelho não oferece leitura em voz alta."); return; }
+  if (speaking) { stopAudio(); return; }
+  const d = dayBy(state.current);
+  const parts = [{ txt: `Dia ${d.dia}. ${d.tema}. Texto base: ${d.textoBase}.` }]
+    .concat(d.blocos.map((b, i) => ({ txt: b.x, i })))
+    .concat([{ txt: `${d.bencao || ""} ${AUTOR}.` }]);
+  const voice = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith("pt"));
+  speaking = true;
+  $("#audioBtn").setAttribute("aria-pressed", "true");
+  $("#audioLbl").textContent = "Parar";
+  parts.forEach((part, k) => {
+    const u = new SpeechSynthesisUtterance(part.txt);
+    u.lang = "pt-BR"; if (voice) u.voice = voice; u.rate = 0.95;
+    u.onstart = () => {
+      document.querySelectorAll("#body .speaking").forEach(p => p.classList.remove("speaking"));
+      if (part.i !== undefined) {
+        const el = document.querySelector(`#body [data-p="${part.i}"], #body [data-i="${part.i}"]`);
+        if (el) { el.classList.add("speaking"); el.scrollIntoView({ block: "center", behavior: "smooth" }); }
+      }
+    };
+    if (k === parts.length - 1) u.onend = () => stopAudio();
+    speechSynthesis.speak(u);
+  });
+};
+
+/* ---------------- Exibição ---------------- */
+function applyView() {
+  document.documentElement.dataset.theme = state.theme;
+  document.documentElement.style.setProperty("--font-size", state.size + "px");
+  document.querySelectorAll("#themeSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.theme));
+  document.querySelectorAll("#sizeSeg button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.v === state.size));
+  const tc = { claro: "#F6F3ED", sepia: "#EFE5D2", escuro: "#1A1B1D" }[state.theme];
+  document.querySelector('meta[name="theme-color"]').content = tc;
+}
+$("#viewBtn").onclick = () => $("#menu").classList.toggle("show");
+$("#themeSeg").onclick = e => { const b = e.target.closest("button"); if (b) { state.theme = b.dataset.v; save(); applyView(); } };
+$("#sizeSeg").onclick = e => { const b = e.target.closest("button"); if (b) { state.size = +b.dataset.v; save(); applyView(); } };
+
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+/* ---------------- Instalação (PWA) ---------------- */
+const instalado = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const ehIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let pedidoInstalacao = null;
+const instalarBtn = $("#instalarBtn");
+
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+// Android e computador: o navegador avisa quando o app pode ser instalado
+addEventListener("beforeinstallprompt", e => {
+  e.preventDefault(); pedidoInstalacao = e;
+  if (!instalado) instalarBtn.classList.add("show");
+});
+addEventListener("appinstalled", () => { instalarBtn.classList.remove("show"); toast("App instalado! Procure o ícone Tulip na tela inicial."); });
+// iPhone/iPad: não há aviso automático, então mostramos as instruções
+if (ehIOS && !instalado) instalarBtn.classList.add("show");
+
+instalarBtn.onclick = async () => {
+  if (pedidoInstalacao) {
+    pedidoInstalacao.prompt();
+    const { outcome } = await pedidoInstalacao.userChoice;
+    pedidoInstalacao = null;
+    if (outcome === "accepted") instalarBtn.classList.remove("show");
+  } else if (ehIOS) {
+    $("#iosDica").classList.add("show");
+  }
+};
+$("#iosFechar").onclick = () => $("#iosDica").classList.remove("show");
+
+/* ---------------- Início ---------------- */
+if (!dayBy(state.current)) state.current = 1;
+syncChips(); applyView(); renderList(); renderArticle();
+if (matchMedia("(min-width: 821px)").matches) app.dataset.view = "reader";
+</script>
+</body>
+</html>
