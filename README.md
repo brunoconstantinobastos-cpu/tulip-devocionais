@@ -1,6 +1,6 @@
 # Tulip Devocionais
 
-Aplicativo web para leitura e estudo de devocionais cristãs, escritas pelo Pr. Eliezer a partir de pregações ministradas em cultos vespertinos.
+Aplicativo web para leitura e estudo de devocionais cristãs, escritas pelo Pr. Eliezer Martins da Costa Junior a partir de pregações ministradas em cultos vespertinos.
 
 As devocionais aparecem em sequência (Dia 1, Dia 2…), sem data obrigatória de leitura. O app permite marcar dias como lidos, grifar trechos com cores, fazer anotações pessoais e ouvir o texto com a voz do aparelho. Pode ser instalado no celular e funciona sem internet.
 

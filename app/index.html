@@ -95,6 +95,7 @@
   .icon-btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
   .icon-btn svg { width: 18px; height: 18px; flex: none; }
   .back { display: none; }
+  .icon-btn.rate { min-width: 52px; justify-content: center; font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; border: 1px solid var(--line); padding: 5px 8px; }
   .reader { overflow-y: auto; flex: 1; }
   article { max-width: 680px; margin: 0 auto; padding: 40px 24px 80px; }
   .eyebrow { color: var(--accent); font-weight: 600; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
@@ -227,6 +228,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7"/><path d="M19 5a10 10 0 010 14"/></svg>
         <span class="lbl" id="audioLbl">Ouvir</span>
       </button>
+      <button class="icon-btn rate" id="rateBtn" title="Velocidade da leitura em voz alta" aria-label="Velocidade da leitura">1×</button>
       <button class="icon-btn" id="viewBtn" title="Exibição">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg>
         <span class="lbl">Exibição</span>
@@ -272,7 +274,7 @@
    Conteúdo: dados/devocionais.js, gerado por ferramentas/extrair-devocionais.ps1
    a partir do PDF original. O texto do autor é exibido sem alterações.
 ------------------------------------------------------------------- */
-const AUTOR = "Pr. Eliezer";
+const AUTOR = "Pr. Eliezer Martins da Costa Junior";
 const DAYS = window.DEVOCIONAIS || [];
 const TOTAL = DAYS.length;
 
@@ -287,7 +289,7 @@ DAYS.forEach(d => {
 /* ---------------- Estado salvo neste aparelho ----------------
    Chaves por data da devocional (estável mesmo se a numeração mudar). */
 const KEY = "tulip-devocionais-v1";
-const state = Object.assign({ read: {}, hl: {}, notes: {}, theme: "claro", size: 19, current: 1, filter: "todos" }, load());
+const state = Object.assign({ read: {}, hl: {}, notes: {}, theme: "claro", size: 19, rate: 1, current: 1, filter: "todos" }, load());
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 
@@ -539,30 +541,54 @@ function stopAudio() {
   $("#audioBtn").setAttribute("aria-pressed", "false");
   $("#audioLbl").textContent = "Ouvir";
 }
-$("#audioBtn").onclick = () => {
-  if (!("speechSynthesis" in window)) { toast("Este aparelho não oferece leitura em voz alta."); return; }
-  if (speaking) { stopAudio(); return; }
-  const d = dayBy(state.current);
-  const parts = [{ txt: `Dia ${d.dia}. ${d.tema}. Texto base: ${d.textoBase}.` }]
-    .concat(d.blocos.map((b, i) => ({ txt: b.x, i })))
-    .concat([{ txt: `${d.bencao || ""} ${AUTOR}.` }]);
+// Velocidades disponíveis no botão "1×" (o valor é a taxa da voz do aparelho)
+const VELOCIDADES = [0.75, 1, 1.25, 1.5, 1.75, 2];
+let partes = [], parteAtual = 0;
+function velocidadeTexto() { return String(state.rate).replace(".", ",") + "×"; }
+function syncVelocidade() { $("#rateBtn").textContent = velocidadeTexto(); }
+
+function falarDesde(k) {
+  speechSynthesis.cancel();
   const voice = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith("pt"));
-  speaking = true;
-  $("#audioBtn").setAttribute("aria-pressed", "true");
-  $("#audioLbl").textContent = "Parar";
-  parts.forEach((part, k) => {
+  for (let j = k; j < partes.length; j++) {
+    const part = partes[j];
     const u = new SpeechSynthesisUtterance(part.txt);
-    u.lang = "pt-BR"; if (voice) u.voice = voice; u.rate = 0.95;
+    u.lang = "pt-BR"; if (voice) u.voice = voice; u.rate = state.rate;
     u.onstart = () => {
+      parteAtual = j;
       document.querySelectorAll("#body .speaking").forEach(p => p.classList.remove("speaking"));
       if (part.i !== undefined) {
         const el = document.querySelector(`#body [data-p="${part.i}"], #body [data-i="${part.i}"]`);
         if (el) { el.classList.add("speaking"); el.scrollIntoView({ block: "center", behavior: "smooth" }); }
       }
     };
-    if (k === parts.length - 1) u.onend = () => stopAudio();
+    if (j === partes.length - 1) u.onend = () => { if (speaking) stopAudio(); };
     speechSynthesis.speak(u);
-  });
+  }
+}
+
+$("#audioBtn").onclick = () => {
+  if (!("speechSynthesis" in window)) { toast("Este aparelho não oferece leitura em voz alta."); return; }
+  if (speaking) { stopAudio(); return; }
+  const d = dayBy(state.current);
+  // "Pr." é lido como "Pastor" para a voz não soletrar a abreviação
+  const autorFalado = AUTOR.replace(/^Pr\.\s*/, "Pastor ");
+  partes = [{ txt: `Dia ${d.dia}. ${d.tema}. Texto base: ${d.textoBase}.` }]
+    .concat(d.blocos.map((b, i) => ({ txt: b.x, i })))
+    .concat([{ txt: `${d.bencao || ""} ${autorFalado}.` }]);
+  speaking = true;
+  $("#audioBtn").setAttribute("aria-pressed", "true");
+  $("#audioLbl").textContent = "Parar";
+  falarDesde(0);
+};
+
+// Troca a velocidade; se estiver lendo, recomeça do trecho atual já na nova velocidade
+$("#rateBtn").onclick = () => {
+  const i = VELOCIDADES.indexOf(state.rate);
+  state.rate = VELOCIDADES[(i + 1) % VELOCIDADES.length];
+  save(); syncVelocidade();
+  if (speaking) falarDesde(parteAtual);
+  else toast(`Velocidade da leitura: ${velocidadeTexto()}`);
 };
 
 /* ---------------- Exibição ---------------- */
@@ -615,7 +641,7 @@ $("#iosFechar").onclick = () => $("#iosDica").classList.remove("show");
 
 /* ---------------- Início ---------------- */
 if (!dayBy(state.current)) state.current = 1;
-syncChips(); applyView(); renderList(); renderArticle();
+syncChips(); applyView(); syncVelocidade(); renderList(); renderArticle();
 if (matchMedia("(min-width: 821px)").matches) app.dataset.view = "reader";
 </script>
 </body>

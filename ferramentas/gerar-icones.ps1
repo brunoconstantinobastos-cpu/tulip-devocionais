@@ -46,6 +46,7 @@ function New-Icone([int]$size, [string]$file) {
   "criado $file"
 }
 
+New-Icone 1024 "logo-1024.png"   # para Atalhos do iPhone e materiais de divulgação
 New-Icone 512 "icone-512.png"
 New-Icone 192 "icone-192.png"
 New-Icone 180 "icone-180.png"
