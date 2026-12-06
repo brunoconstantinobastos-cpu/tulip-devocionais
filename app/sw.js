@@ -1,6 +1,6 @@
 /* Service worker do Tulip Devocionais: guarda o app no aparelho para funcionar sem internet.
    Ao publicar uma nova versão do conteúdo ou do app, aumente VERSAO. */
-const VERSAO = "tulip-v8";
+const VERSAO = "tulip-v9";
 const FONTES = "tulip-fontes";
 const ARQUIVOS = [
   "./",
@@ -9,6 +9,7 @@ const ARQUIVOS = [
   "manifest.webmanifest",
   "icones/icone-192.png",
   "icones/icone-512.png",
+  "icones/logo-1024.png",
   "icones/icone-180.png",
   "icones/favicon-32.png"
 ];

@@ -181,6 +181,23 @@
   .ios-dica b { color: var(--accent); }
   .ios-dica button { float: right; border: 0; background: none; color: var(--muted); font-size: 20px; line-height: 1; padding: 0 0 0 10px; }
 
+  /* ---------- Capa do dia ---------- */
+  .capa-fundo { position: fixed; inset: 0; z-index: 50; background: rgba(20, 16, 18, .55); display: none; align-items: center; justify-content: center; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+  .capa-fundo.show { display: flex; }
+  .capa-caixa { background: var(--surface); border-radius: 18px; box-shadow: var(--shadow); width: min(440px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+  .capa-topo { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 10px; }
+  .capa-topo b { font-size: 15px; }
+  .capa-topo button { border: 0; background: none; font-size: 24px; line-height: 1; color: var(--muted); padding: 4px 8px; }
+  .capa-previa { flex: 1; min-height: 0; display: flex; justify-content: center; padding: 0 16px; }
+  .capa-previa img { max-width: 100%; max-height: min(58vh, 560px); border-radius: 10px; box-shadow: 0 4px 18px rgba(0,0,0,.18); }
+  .capa-acoes { padding: 14px 16px 16px; display: grid; gap: 10px; }
+  .capa-acoes .seg { margin: 0; }
+  .capa-acoes .linha { display: flex; gap: 10px; }
+  .capa-acoes .linha button { flex: 1; border-radius: 99px; padding: 12px 10px; font-weight: 600; font-size: 14.5px; border: 1px solid var(--accent); }
+  .capa-acoes .principal { background: var(--accent); color: #fff; }
+  :root[data-theme="escuro"] .capa-acoes .principal { color: #1A1B1D; }
+  .capa-acoes .secundario { background: transparent; color: var(--accent); }
+
   /* Áreas seguras (entalhe e barra de gestos) quando instalado */
   .brand { padding-top: max(22px, calc(env(safe-area-inset-top) + 12px)); }
   .toolbar { padding-top: max(10px, env(safe-area-inset-top)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
@@ -234,6 +251,10 @@
         <span class="lbl" id="audioLbl">Ouvir</span>
       </button>
       <button class="icon-btn rate" id="rateBtn" title="Velocidade da leitura em voz alta" aria-label="Velocidade da leitura">1×</button>
+      <button class="icon-btn" id="capaBtn" title="Capa do dia para compartilhar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>
+        <span class="lbl">Capa</span>
+      </button>
       <button class="icon-btn" id="viewBtn" title="Exibição">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg>
         <span class="lbl">Exibição</span>
@@ -268,6 +289,22 @@
   <button class="rm" id="rmHl">Remover</button>
 </div>
 <div class="toast" id="toast"></div>
+<div class="capa-fundo" id="capaFundo" role="dialog" aria-modal="true" aria-labelledby="capaTitulo">
+  <div class="capa-caixa">
+    <div class="capa-topo"><b id="capaTitulo">Capa do dia</b><button id="capaFechar" aria-label="Fechar">×</button></div>
+    <div class="capa-previa"><img id="capaImg" alt="Prévia da capa"></div>
+    <div class="capa-acoes">
+      <div class="seg" id="capaFormato" role="group" aria-label="Formato da imagem">
+        <button data-v="post">Post (4:5)</button>
+        <button data-v="story">Story (9:16)</button>
+      </div>
+      <div class="linha">
+        <button class="principal" id="capaCompartilhar">Compartilhar</button>
+        <button class="secundario" id="capaSalvar">Salvar imagem</button>
+      </div>
+    </div>
+  </div>
+</div>
 <div class="ios-dica" id="iosDica" role="dialog" aria-label="Como instalar no iPhone">
   <button id="iosFechar" aria-label="Fechar">×</button>
   Para instalar no iPhone ou iPad: toque em <b>Compartilhar</b> (o quadrado com a seta para cima) e depois em <b>Adicionar à Tela de Início</b>.
@@ -725,6 +762,185 @@ function toast(msg) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2600);
 }
+
+/* ---------------- Capa do dia ----------------
+   Imagem para compartilhar: logo, nome do app, dia, tema, texto base e autor.
+   Só usa dados da devocional; nenhum texto bíblico é reproduzido. */
+const CAPA = {
+  post:  { w: 1080, h: 1350 },
+  story: { w: 1080, h: 1920 },
+  vinho: "#A4485F", creme: "#F6F3ED"
+};
+let capaFormato = "post", capaBlob = null, capaLogo = null;
+
+function carregarLogo() {
+  if (capaLogo) return capaLogo;
+  capaLogo = new Promise((ok, erro) => {
+    const img = new Image();
+    img.onload = () => ok(img); img.onerror = erro;
+    img.src = "icones/logo-1024.png";
+  });
+  return capaLogo;
+}
+
+// Quebra o texto em linhas que cabem na largura; reduz a fonte até caber no número de linhas
+function ajustarTexto(ctx, texto, larguraMax, tamMax, tamMin, linhasMax, fonte) {
+  for (let tam = tamMax; tam >= tamMin; tam -= 2) {
+    ctx.font = fonte(tam);
+    const linhas = [];
+    let atual = "";
+    for (const p of texto.split(/\s+/)) {
+      const teste = atual ? atual + " " + p : p;
+      if (ctx.measureText(teste).width <= larguraMax || !atual) atual = teste;
+      else { linhas.push(atual); atual = p; }
+    }
+    if (atual) linhas.push(atual);
+    if (linhas.length <= linhasMax || tam - 2 < tamMin) return { linhas, tam };
+  }
+}
+
+async function desenharCapa(d, formato) {
+  const { w, h } = CAPA[formato];
+  const story = formato === "story";
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  await Promise.all([
+    document.fonts.load('600 80px Literata'), document.fonts.load('400 40px Literata'),
+    document.fonts.load('600 32px Inter'), document.fonts.load('500 32px Inter')
+  ]).catch(() => {});
+  const logo = await carregarLogo().catch(() => null);
+
+  // Fundo vinho liso (igual ao fundo do logo) e a tulipa grande, bem suave, como marca-d'água
+  ctx.fillStyle = CAPA.vinho; ctx.fillRect(0, 0, w, h);
+  if (logo) {
+    const t = story ? 1300 : 1100;
+    ctx.globalAlpha = 0.10;
+    ctx.drawImage(logo, w - t * 0.62, h - t * 0.78, t, t);
+    ctx.globalAlpha = 1;
+  }
+  // Leve sombra nas bordas para dar profundidade
+  const v = ctx.createRadialGradient(w / 2, h * 0.42, w * 0.2, w / 2, h / 2, h * 0.8);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(40,8,18,0.35)");
+  ctx.fillStyle = v; ctx.fillRect(0, 0, w, h);
+
+  const m = 96;                              // margem lateral
+  const topo = story ? 180 : 110;
+  ctx.textBaseline = "alphabetic";
+
+  // Marca: logo pequeno + nome do app
+  if (logo) {
+    ctx.save();
+    const r = 22, s = 92;
+    ctx.beginPath(); ctx.roundRect(m, topo, s, s, r); ctx.clip();
+    ctx.drawImage(logo, m, topo, s, s);
+    ctx.restore();
+    ctx.strokeStyle = "rgba(246,243,237,0.35)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(m, topo, 92, 92, 22); ctx.stroke();
+  }
+  ctx.fillStyle = CAPA.creme;
+  ctx.font = '600 40px Literata, Georgia, serif';
+  ctx.fillText("Tulip Devocionais", m + 120, topo + 58);
+
+  // Bloco central: Dia, tema, texto base
+  const larg = w - m * 2;
+  // Título = o ponto do dia (o mesmo rótulo da lista); o tema da série vai abaixo, menor
+  const titulo = rotulo(d);
+  const temSerie = titulo.trim().toLowerCase() !== d.tema.trim().toLowerCase();
+  const tema = ajustarTexto(ctx, titulo, larg, story ? 100 : 86, 50, story ? 6 : 5,
+    t => `600 ${t}px Literata, Georgia, serif`);
+  const serie = temSerie ? ajustarTexto(ctx, d.tema, larg, 32, 26, 3,
+    t => `500 ${t}px Inter, system-ui, sans-serif`) : null;
+  const entre = Math.round(tema.tam * 1.18);
+  const altSerie = serie ? 30 + serie.linhas.length * Math.round(serie.tam * 1.35) : 0;
+  const altBloco = 60 + 40 + tema.linhas.length * entre + 50 + 60 + altSerie;
+  let y = Math.round((h - altBloco) / 2) + (story ? 40 : 30);
+
+  ctx.font = '600 34px Inter, system-ui, sans-serif';
+  ctx.fillStyle = "rgba(246,243,237,0.78)";
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "6px";
+  ctx.fillText(`DIA ${d.dia}`, m, y);
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  y += 40 + tema.tam;
+
+  ctx.fillStyle = CAPA.creme;
+  ctx.font = `600 ${tema.tam}px Literata, Georgia, serif`;
+  tema.linhas.forEach((l, i) => ctx.fillText(l, m, y + i * entre));
+  y += (tema.linhas.length - 1) * entre + 56;
+
+  ctx.fillStyle = "rgba(246,243,237,0.55)";
+  ctx.fillRect(m, y, 120, 4);
+  y += 66;
+  ctx.fillStyle = CAPA.creme;
+  ctx.font = '500 40px Inter, system-ui, sans-serif';
+  ctx.fillText(d.textoBase, m, y);
+  if (serie) {
+    y += 30;
+    ctx.font = `500 ${serie.tam}px Inter, system-ui, sans-serif`;
+    ctx.fillStyle = "rgba(246,243,237,0.68)";
+    serie.linhas.forEach((l, i) => ctx.fillText(l, m, y + (i + 1) * Math.round(serie.tam * 1.35) - 6));
+  }
+
+  // Rodapé: autor e posição na série
+  const base = h - (story ? 200 : 120);
+  ctx.font = '400 34px Literata, Georgia, serif';
+  ctx.fillStyle = "rgba(246,243,237,0.85)";
+  ctx.fillText(AUTOR, m, base);
+  ctx.font = '500 28px Inter, system-ui, sans-serif';
+  ctx.fillStyle = "rgba(246,243,237,0.6)";
+  ctx.fillText(`${d.seriePos}ª de ${d.serieTotal} devocionais desta série`, m, base + 50);
+
+  return new Promise(ok => c.toBlob(ok, "image/png"));
+}
+
+async function atualizarCapa() {
+  const d = dayBy(state.current);
+  if (!d) return;
+  document.querySelectorAll("#capaFormato button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === capaFormato));
+  const img = $("#capaImg");
+  img.style.opacity = .4;
+  capaBlob = await desenharCapa(d, capaFormato);
+  if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(capaBlob);
+  img.style.opacity = 1;
+}
+function nomeCapa() { return `tulip-dia-${state.current}-${capaFormato}.png`; }
+
+$("#capaBtn").onclick = () => {
+  if (!dayBy(state.current)) return;
+  $("#menu").classList.remove("show");
+  $("#capaFundo").classList.add("show");
+  atualizarCapa();
+};
+$("#capaFechar").onclick = () => $("#capaFundo").classList.remove("show");
+$("#capaFundo").onclick = e => { if (e.target.id === "capaFundo") $("#capaFundo").classList.remove("show"); };
+addEventListener("keydown", e => { if (e.key === "Escape") $("#capaFundo").classList.remove("show"); });
+$("#capaFormato").onclick = e => {
+  const b = e.target.closest("button");
+  if (b && b.dataset.v !== capaFormato) { capaFormato = b.dataset.v; atualizarCapa(); }
+};
+function salvarCapa() {
+  if (!capaBlob) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(capaBlob); a.download = nomeCapa();
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast("Imagem salva.");
+}
+$("#capaSalvar").onclick = salvarCapa;
+$("#capaCompartilhar").onclick = async () => {
+  if (!capaBlob) return;
+  const d = dayBy(state.current);
+  const arquivo = new File([capaBlob], nomeCapa(), { type: "image/png" });
+  if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+    try {
+      await navigator.share({ files: [arquivo], title: `Dia ${d.dia} · ${rotulo(d)}`, text: `Dia ${d.dia} · ${rotulo(d)} (${d.textoBase}) · Tulip Devocionais` });
+    } catch (e) { if (e.name !== "AbortError") toast("Não foi possível compartilhar. Use “Salvar imagem”."); }
+  } else {
+    salvarCapa();
+    toast("Este navegador não compartilha imagens; a capa foi salva para você enviar.");
+  }
+};
 
 /* ---------------- Instalação (PWA) ---------------- */
 const instalado = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
