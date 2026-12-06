@@ -8,6 +8,18 @@ window.APRESENTACAO = {
   dedicatoria: `
 `,
 
+  /* Séries de devocionais mostradas na tela inicial.
+     Hoje há uma só (Filipenses), com todas as devocionais de dados/devocionais.js.
+     "descricao" está em branco: preencha com uma apresentação curta, se quiserem. */
+  series: [
+    {
+      id: "filipenses",
+      titulo: "Filipenses",
+      livro: "Carta de Paulo aos Filipenses",
+      descricao: ""
+    }
+  ],
+
   /* TULIP: resumo em palavras próprias do artigo "O que é TULIP? A sigla dos cinco pontos
      do calvinismo explicada", do Instituto Reformado de São Paulo. As referências bíblicas
      são as citadas no próprio artigo. */

@@ -208,11 +208,22 @@
   .ini-topo h1 span { color: var(--accent); }
   .ini-topo p { margin: 0; color: var(--muted); font-size: 14.5px; }
   .ini-acoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 26px 0 8px; }
+  .ini-topo + .ini-sec { margin-top: 30px; }
   .ini-acoes button { border-radius: 99px; padding: 13px 24px; font-weight: 600; font-size: 15px; border: 1px solid var(--accent); }
   .ini-acoes .principal { background: var(--accent); color: #fff; }
   :root[data-theme="escuro"] .ini-acoes .principal { color: #1A1B1D; }
   .ini-acoes .secundario { background: transparent; color: var(--accent); }
   .ini-sec { margin-top: 34px; }
+  .serie-card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px 22px 18px; box-shadow: 0 2px 10px rgba(40, 30, 20, .05); }
+  .serie-num { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .serie-cab h3 { font-family: Literata, Georgia, serif; font-weight: 600; font-size: 28px; margin: 2px 0 2px; color: var(--accent); }
+  .serie-livro { margin: 0; font-family: Literata, Georgia, serif; font-style: italic; color: var(--muted); font-size: 15px; }
+  .serie-desc { font-size: 15px; line-height: 1.6; margin: 14px 0 0; }
+  .serie-meta { font-size: 13.5px; color: var(--muted); margin: 14px 0 0; }
+  .serie-prog { height: 6px; background: var(--surface-2); border-radius: 99px; overflow: hidden; margin-top: 12px; }
+  .serie-prog i { display: block; height: 100%; background: var(--ok); border-radius: 99px; }
+  .serie-prog + .serie-meta { margin-top: 6px; font-size: 12.5px; }
+  .serie-card .ini-acoes { justify-content: flex-start; margin: 18px 0 0; }
   .ini-sec > h2 { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0 0 12px; }
   .dedicatoria { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 14px; padding: 20px 22px; }
   .dedicatoria p { font-family: Literata, Georgia, serif; font-size: 17px; line-height: 1.75; margin: 0 0 .9em; }
@@ -359,8 +370,12 @@
 const AUTOR = "Pr. Eliezer Martins da Costa Junior";
 const DAYS = window.DEVOCIONAIS || [];
 const TOTAL = DAYS.length;
+const APRES = window.APRESENTACAO || {};
+/* Séries (dados/apresentacao.js). Por enquanto há uma só e ela reúne todas as devocionais;
+   quando houver uma segunda, a lista e a numeração dos dias passam a ser por série. */
+const SERIE = (APRES.series || [])[0] || { id: "filipenses", titulo: "Filipenses", livro: "", descricao: "" };
 
-// Agrupa em séries (mesmo culto) para mostrar "1ª de 4 desta série"
+// Agrupa por pregação (mesmo culto) para mostrar "1ª de 4 desta pregação"
 DAYS.forEach(d => {
   const serie = DAYS.filter(x => x.culto === d.culto);
   d.serieTotal = serie.length;
@@ -382,7 +397,7 @@ const app = $("#app");
 const dayBy = n => DAYS[n - 1];
 const isRead = d => !!state.read[d.data];
 
-$("#autoria").textContent = `${TOTAL} devocionais · ${AUTOR}`;
+$("#autoria").textContent = `Série ${SERIE.titulo} · ${TOTAL} devocionais · ${AUTOR}`;
 
 /* ---------------- Link para a Bíblia (YouVersion / bible.com) ----------------
    Tradução escolhida: ARA (Almeida Revista e Atualizada), código 1608 no bible.com.
@@ -487,7 +502,7 @@ function linkBiblia(ref) {
   return `https://www.bible.com/pt/bible/${BIBLIA.id}/${livro}.${trecho}.${BIBLIA.sigla}`;
 }
 
-/* ---------------- Lista de dias, agrupada por série ---------------- */
+/* ---------------- Lista de dias, agrupada por pregação ---------------- */
 // Rótulo curto na lista: o primeiro tópico do dia, sem a numeração ("1.", "Em primeiro lugar,")
 function rotulo(d) {
   const p = (d.pontos[0] || d.tema).replace(/^(\d+\s*[.º]\s*-?\s*|[A-D]\.\s*|Em (primeiro|segundo|terceiro|quarto) lugar\s*[,:]?\s*)/i, "");
@@ -578,7 +593,7 @@ function renderArticle() {
           ? `<a class="ref" href="${url}" target="_blank" rel="noopener" title="Abrir ${esc(d.textoBase)} na Bíblia (ARA, YouVersion)">${icone}${esc(d.textoBase)} <span class="ref-ver">ARA ↗</span></a>`
           : `<span class="ref">${icone}${esc(d.textoBase)}</span>`;
       })()}
-      <span>${d.seriePos}ª de ${d.serieTotal} nesta série</span>
+      <span>${d.seriePos}ª de ${d.serieTotal} desta pregação</span>
       <span>${Math.max(2, Math.round(d.blocos.reduce((a, b) => a + b.x.split(/\s+/).length, 0) / 200))} min de leitura</span>
     </div>
     ${d.pontos.length ? `
@@ -884,7 +899,7 @@ async function desenharCapa(d, formato) {
 
   // Bloco central: Dia, tema, texto base
   const larg = w - m * 2;
-  // Título = o ponto do dia (o mesmo rótulo da lista); o tema da série vai abaixo, menor
+  // Título = o ponto do dia (o mesmo rótulo da lista); o tema da pregação vai abaixo, menor
   const titulo = rotulo(d);
   const temSerie = titulo.trim().toLowerCase() !== d.tema.trim().toLowerCase();
   const tema = ajustarTexto(ctx, titulo, larg, story ? 100 : 86, 50, story ? 6 : 5,
@@ -921,14 +936,14 @@ async function desenharCapa(d, formato) {
     serie.linhas.forEach((l, i) => ctx.fillText(l, m, y + (i + 1) * Math.round(serie.tam * 1.35) - 6));
   }
 
-  // Rodapé: autor e posição na série
+  // Rodapé: autor e posição na pregação
   const base = h - (story ? 200 : 120);
   ctx.font = '400 34px Literata, Georgia, serif';
   ctx.fillStyle = "rgba(246,243,237,0.85)";
   ctx.fillText(AUTOR, m, base);
   ctx.font = '500 28px Inter, system-ui, sans-serif';
   ctx.fillStyle = "rgba(246,243,237,0.6)";
-  ctx.fillText(`${d.seriePos}ª de ${d.serieTotal} devocionais desta série`, m, base + 50);
+  ctx.fillText(`${d.seriePos}ª de ${d.serieTotal} devocionais desta pregação`, m, base + 50);
 
   return new Promise(ok => c.toBlob(ok, "image/png"));
 }
@@ -982,12 +997,39 @@ $("#capaCompartilhar").onclick = async () => {
   }
 };
 
-/* ---------------- Tela inicial: dedicatória e TULIP (dados/apresentacao.js) ---------------- */
-const APRES = window.APRESENTACAO || {};
+/* ---------------- Tela inicial: séries, dedicatória e TULIP (dados/apresentacao.js) ---------------- */
+// Trecho coberto pela série: do início do primeiro texto-base ao fim do último ("Filipenses 1.1 a 4.23")
+function trechoSerie() {
+  const a = String(DAYS[0]?.textoBase || "").match(/^(.*?)\s(\d+)[.:](\d+)/);
+  const b = String(DAYS[TOTAL - 1]?.textoBase || "").match(/(\d+)[.:](\d+)(?:\s*[-–]\s*(?:(\d+)[.:])?(\d+))?$/);
+  if (!a || !b) return "";
+  const fimCap = b[4] ? (b[3] || b[1]) : b[1], fimVer = b[4] || b[2];
+  return `${a[1]} ${a[2]}.${a[3]} a ${fimCap}.${fimVer}`;
+}
 function renderInicio() {
   const next = DAYS.find(d => !isRead(d));
-  const comecou = DAYS.some(isRead);
-  const rotuloLer = !next ? "Ver os dias" : comecou ? `Continuar no Dia ${next.dia}` : "Começar no Dia 1";
+  const lidos = DAYS.filter(isRead).length;
+  const rotuloLer = !next ? "Ver os dias" : lidos ? `Continuar no Dia ${next.dia}` : "Começar no Dia 1";
+  const pregacoes = new Set(DAYS.map(d => d.culto)).size;
+  const serie = `
+    <section class="ini-sec" aria-labelledby="seriesTit">
+      <h2 id="seriesTit">Séries</h2>
+      <div class="serie-card">
+        <div class="serie-cab">
+          <span class="serie-num">Série 1</span>
+          <h3>${esc(SERIE.titulo)}</h3>
+          ${SERIE.livro ? `<p class="serie-livro">${esc(SERIE.livro)}</p>` : ""}
+        </div>
+        ${SERIE.descricao ? `<p class="serie-desc">${esc(SERIE.descricao)}</p>` : ""}
+        <p class="serie-meta">${TOTAL} devocionais · ${pregacoes} pregações · ${esc(trechoSerie())}</p>
+        <div class="serie-prog"><i style="width:${TOTAL ? lidos / TOTAL * 100 : 0}%"></i></div>
+        <p class="serie-meta">${lidos ? `${lidos} de ${TOTAL} dias lidos` : "Nenhum dia lido ainda"}</p>
+        <div class="ini-acoes">
+          <button class="principal" data-ir="ler">${rotuloLer}</button>
+          <button class="secundario" data-ir="lista">Ver os dias</button>
+        </div>
+      </div>
+    </section>`;
   const paras = (APRES.dedicatoria || "").trim().split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
   const ded = paras.length
     ? `<div class="dedicatoria">${paras.map(p => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("")}<p class="ass">${esc(AUTOR)}</p></div>`
@@ -1015,15 +1057,12 @@ function renderInicio() {
     <div class="ini-topo">
       <img src="icones/logo-1024.png" alt="">
       <h1>Tulip <span>Devocionais</span></h1>
-      <p>${TOTAL} devocionais · ${esc(AUTOR)}</p>
+      <p>Devocionais do ${esc(AUTOR)}</p>
     </div>
-    <div class="ini-acoes">
-      <button class="principal" data-ir="ler">${rotuloLer}</button>
-      <button class="secundario" data-ir="lista">Ver todos os dias</button>
-    </div>
+    ${serie}
     <section class="ini-sec" aria-labelledby="dedTit"><h2 id="dedTit">Dedicatória</h2>${ded}</section>
     ${tulip}
-    <div class="ini-acoes ini-rodape"><button class="principal" data-ir="ler">${rotuloLer}</button></div>`;
+    <div class="ini-acoes ini-rodape"><button class="principal" data-ir="ler">Ler a série ${esc(SERIE.titulo)}</button></div>`;
 }
 function mostrarInicio() {
   stopAudio(); hidePop();
