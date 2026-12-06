@@ -1087,6 +1087,15 @@ const instalarBtn = $("#instalarBtn");
 
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  // Quando uma versão nova do app assume, recarrega uma vez para mostrá-la já nesta abertura
+  // (na primeira visita não há versão anterior, então não recarrega).
+  const tinhaVersao = !!navigator.serviceWorker.controller;
+  let recarregando = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!tinhaVersao || recarregando) return;
+    recarregando = true;
+    location.reload();
+  });
 }
 // Android e computador: o navegador avisa quando o app pode ser instalado
 addEventListener("beforeinstallprompt", e => {

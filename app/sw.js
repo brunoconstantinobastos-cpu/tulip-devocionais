@@ -1,6 +1,6 @@
 /* Service worker do Tulip Devocionais: guarda o app no aparelho para funcionar sem internet.
    Ao publicar uma nova versão do conteúdo ou do app, aumente VERSAO. */
-const VERSAO = "tulip-v11";
+const VERSAO = "tulip-v12";
 const FONTES = "tulip-fontes";
 const ARQUIVOS = [
   "./",
@@ -16,7 +16,11 @@ const ARQUIVOS = [
 ];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  // cache: "reload" busca direto no servidor: o GitHub Pages deixa o navegador reaproveitar
+  // arquivos por 10 min, e sem isso a versão nova poderia guardar o index.html antigo.
+  e.waitUntil(caches.open(VERSAO)
+    .then(c => c.addAll(ARQUIVOS.map(u => new Request(u, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", e => {
@@ -53,7 +57,9 @@ self.addEventListener("fetch", e => {
     caches.open(VERSAO).then(async c => {
       const chave = req.mode === "navigate" ? "index.html" : req;
       const salvo = await c.match(chave, { ignoreSearch: true });
-      const rede = fetch(req).then(resp => {
+      // "no-cache": confere com o servidor (barato, por ETag) em vez de usar a cópia de até 10 min do navegador
+      const busca = req.mode === "navigate" ? fetch(req.url, { cache: "no-cache" }) : fetch(req, { cache: "no-cache" });
+      const rede = busca.then(resp => {
         if (resp.ok) c.put(chave, resp.clone());
         return resp;
       }).catch(() => salvo);
