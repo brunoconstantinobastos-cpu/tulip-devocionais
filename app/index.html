@@ -105,6 +105,8 @@
   .ref svg { width: 14px; height: 14px; color: var(--accent); }
   a.ref { text-decoration: none; }
   a.ref:hover { border-color: var(--accent); }
+  a.ref-inline { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+  a.ref-inline:hover { color: var(--accent); text-decoration-color: var(--accent); }
   .ref-ver { font-size: 11px; font-weight: 600; color: var(--accent); letter-spacing: .03em; }
   details.roteiro { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin-bottom: 30px; }
   details.roteiro summary { cursor: pointer; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); list-style: none; display: flex; justify-content: space-between; }
@@ -325,6 +327,74 @@ const LIVROS = {
   "tiago": "JAS", "1 pedro": "1PE", "2 pedro": "2PE", "1 joao": "1JN", "2 joao": "2JN",
   "3 joao": "3JN", "judas": "JUD", "apocalipse": "REV"
 };
+// Abreviações usadas no texto (com maiúscula, como escritas pelo autor)
+Object.assign(LIVROS, {
+  "gn": "GEN", "ex": "EXO", "lv": "LEV", "nm": "NUM", "dt": "DEU", "js": "JOS", "jz": "JDG", "rt": "RUT",
+  "1 sm": "1SA", "2 sm": "2SA", "1 rs": "1KI", "2 rs": "2KI", "1 cr": "1CH", "2 cr": "2CH", "ed": "EZR",
+  "ne": "NEH", "et": "EST", "sl": "PSA", "pv": "PRO", "ec": "ECC", "ct": "SNG", "is": "ISA", "jr": "JER",
+  "lm": "LAM", "ez": "EZK", "dn": "DAN", "os": "HOS", "jl": "JOL", "am": "AMO", "ob": "OBA", "jn": "JON",
+  "mq": "MIC", "na": "NAM", "hc": "HAB", "sf": "ZEP", "ag": "HAG", "zc": "ZEC", "ml": "MAL",
+  "mt": "MAT", "mc": "MRK", "lc": "LUK", "jo": "JHN", "at": "ACT", "rm": "ROM", "1 co": "1CO", "2 co": "2CO",
+  "gl": "GAL", "ef": "EPH", "fp": "PHP", "fl": "PHP", "cl": "COL", "1 ts": "1TH", "2 ts": "2TH",
+  "1 tm": "1TI", "2 tm": "2TI", "tt": "TIT", "fm": "PHM", "hb": "HEB", "tg": "JAS", "1 pe": "1PE",
+  "2 pe": "2PE", "1 jo": "1JN", "2 jo": "2JN", "3 jo": "3JN", "jd": "JUD", "ap": "REV"
+});
+// Quantidade de capítulos de cada livro: referências impossíveis (ex.: "Gl 15") não viram link
+const CAPITULOS = {
+  GEN: 50, EXO: 40, LEV: 27, NUM: 36, DEU: 34, JOS: 24, JDG: 21, RUT: 4, "1SA": 31, "2SA": 24, "1KI": 22,
+  "2KI": 25, "1CH": 29, "2CH": 36, EZR: 10, NEH: 13, EST: 10, JOB: 42, PSA: 150, PRO: 31, ECC: 12, SNG: 8,
+  ISA: 66, JER: 52, LAM: 5, EZK: 48, DAN: 12, HOS: 14, JOL: 3, AMO: 9, OBA: 1, JON: 4, MIC: 7, NAM: 3,
+  HAB: 3, ZEP: 3, HAG: 2, ZEC: 14, MAL: 4, MAT: 28, MRK: 16, LUK: 24, JHN: 21, ACT: 28, ROM: 16,
+  "1CO": 16, "2CO": 13, GAL: 6, EPH: 6, PHP: 4, COL: 4, "1TH": 5, "2TH": 3, "1TI": 6, "2TI": 4, TIT: 3,
+  PHM: 1, HEB: 13, JAS: 5, "1PE": 5, "2PE": 3, "1JN": 5, "2JN": 1, "3JN": 1, JUD: 1, REV: 22
+};
+function codigoLivro(numeral, nome) {
+  if (nome === "Jó") return "JOB";                       // "Jó" ≠ "Jo" (João)
+  const n = { "I": "1", "II": "2", "III": "3" }[numeral] || numeral || "";
+  const chave = ((n ? n + " " : "") + nome).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  return LIVROS[chave] || null;
+}
+function urlPassagem(livro, cap, versos) {
+  if (!livro || !(+cap >= 1 && +cap <= CAPITULOS[livro])) return null;
+  const v = versos ? "." + versos : "";
+  return `https://www.bible.com/pt/bible/${BIBLIA.id}/${livro}.${+cap}${v}.${BIBLIA.sigla}`;
+}
+// "17", "1-2", "17,18" → formato do bible.com ("17,18" vira "17-18" quando são seguidos)
+function versosUsfm(v) {
+  v = v.replace(/\s|–/g, m => m === "–" ? "-" : "");
+  const c = v.match(/^(\d+),(\d+)$/);
+  if (c) return +c[2] === +c[1] + 1 ? `${c[1]}-${c[2]}` : c[1];
+  return v;
+}
+
+/* Encontra referências no texto do autor e devolve as posições, sem alterar o texto.
+   Reconhece "Filipenses 4.16", "(Fp 4.17)", "Lucas 6:38", "1Co 15.5-8", "II Coríntios 5.20",
+   "Judas1.3" e continuações do mesmo livro: "(2 Coríntios 1.3-11; 4.15-18)". */
+const RE_REF = /(?<![\p{L}\d])(?:(I{1,3}(?=\s)|[1-3])\s?)?(\p{L}\p{Ll}+)\s?(\d{1,3})[.:](\d{1,3}(?:\s?[-–]\s?\d{1,3})?(?:,\d{1,3})?)(?!\d)/gu;
+const RE_CONT = /^(\s*;\s*)(\d{1,3})[.:](\d{1,3}(?:\s?[-–]\s?\d{1,3})?(?:,\d{1,3})?)(?!\d)/;
+function encontrarReferencias(texto, livroDoDia) {
+  const achados = [];
+  for (const m of texto.matchAll(RE_REF)) {
+    const minuscula = m[2][0] === m[2][0].toLowerCase();
+    let livro;
+    if (/^cap[ií]tulo$/i.test(m[2])) livro = livroDoDia;   // "capítulo 4.10-11" = livro do texto base
+    else if (minuscula && m[2].length < 5) continue;         // abreviação só com maiúscula ("Fp", não "fp")
+    else livro = codigoLivro(m[1], m[2]);                   // minúscula só vale para nome completo ("filipenses")
+    const url = livro && urlPassagem(livro, m[3], versosUsfm(m[4]));
+    if (!url) continue;
+    achados.push({ s: m.index, e: m.index + m[0].length, url });
+    // Continuações "; 4.15-18" do mesmo livro
+    let pos = m.index + m[0].length, c;
+    while ((c = texto.slice(pos).match(RE_CONT))) {
+      const u = urlPassagem(livro, c[2], versosUsfm(c[3]));
+      const s = pos + c[1].length, e = pos + c[0].length;
+      if (u) achados.push({ s, e, url: u });
+      pos = e;
+    }
+  }
+  return achados;
+}
+
 // "Filipenses 1.1-2" → https://www.bible.com/pt/bible/1608/PHP.1.1-2.ARA
 function linkBiblia(ref) {
   const m = String(ref).trim().match(/^([1-3]?\s*[A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+)?)\s+(\d+)(?:[.:](\d+(?:-\d+)?))?$/);
@@ -475,9 +545,12 @@ function paint(block, pi) {
   const d = dayBy(state.current);
   const hls = (state.hl[d.data] || []).filter(h => h.p === pi);
   const bold = block.forte ? [[0, text.length]] : (block.b || []);
+  const livroDoDia = (linkBiblia(d.textoBase) || "").split("/1608/")[1]?.split(".")[0];
+  const refs = block._refs || (block._refs = encontrarReferencias(text, livroDoDia));
   const cuts = new Set([0, text.length]);
   hls.forEach(h => { cuts.add(h.s); cuts.add(h.e); });
   bold.forEach(([s, e]) => { cuts.add(s); cuts.add(e); });
+  refs.forEach(r => { cuts.add(r.s); cuts.add(r.e); });
   const pts = [...cuts].filter(x => x >= 0 && x <= text.length).sort((a, b) => a - b);
   let out = "";
   for (let k = 0; k < pts.length - 1; k++) {
@@ -486,6 +559,9 @@ function paint(block, pi) {
     if (bold.some(([bs, be]) => s >= bs && e <= be)) seg = `<strong>${seg}</strong>`;
     const h = hls.find(h => s >= h.s && e <= h.e);
     if (h) seg = `<mark data-c="${h.c}" data-s="${h.s}">${seg}</mark>`;
+    // Referência bíblica: link para a passagem na ARA (o texto continua idêntico)
+    const r = refs.find(r => s >= r.s && e <= r.e);
+    if (r) seg = `<a class="ref-inline" href="${r.url}" target="_blank" rel="noopener" title="Abrir na Bíblia (ARA)">${seg}</a>`;
     out += seg;
   }
   return out;
@@ -527,6 +603,7 @@ document.addEventListener("selectionchange", () => {
 });
 
 document.addEventListener("click", e => {
+  if (e.target.closest("#body a")) return;   // toque numa referência só abre a Bíblia
   const m = e.target.closest("#body mark");
   if (m && getSelection().isCollapsed) {
     const pi = +m.closest("p").dataset.p, s = +m.dataset.s;
