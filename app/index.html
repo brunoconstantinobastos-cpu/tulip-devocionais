@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #F6F3ED; --surface: #FCFAF6; --surface-2: #EFEAE1;
@@ -108,6 +108,12 @@
   a.ref-inline { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
   a.ref-inline:hover { color: var(--accent); text-decoration-color: var(--accent); }
   .ref-ver { font-size: 11px; font-weight: 600; color: var(--accent); letter-spacing: .03em; }
+  .vk { margin: 0 0 22px; padding: 18px 20px; background: var(--accent-soft); border-radius: 14px; }
+  .vk figcaption { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+  .vk blockquote { margin: 0; font-family: Literata, Georgia, serif; font-style: italic; font-size: calc(var(--font-size) * 1.02); line-height: 1.6; }
+  .vk cite { display: block; margin-top: 8px; font-style: normal; font-size: 14px; font-weight: 600; }
+  .vk cite a { color: var(--accent); text-decoration: none; }
+  .vk cite a:hover { text-decoration: underline; }
   details.roteiro { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin-bottom: 30px; }
   details.roteiro summary { cursor: pointer; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); list-style: none; display: flex; justify-content: space-between; }
   details.roteiro summary::after { content: "+"; font-size: 16px; line-height: 1; }
@@ -362,6 +368,7 @@
 
 <script src="dados/devocionais.js"></script>
 <script src="dados/apresentacao.js"></script>
+<script src="dados/versiculos.js"></script>
 <script>
 /* ------------------------------------------------------------------
    Conteúdo: dados/devocionais.js, gerado por ferramentas/extrair-devocionais.ps1
@@ -596,6 +603,12 @@ function renderArticle() {
       <span>${d.seriePos}ª de ${d.serieTotal} desta pregação</span>
       <span>${Math.max(2, Math.round(d.blocos.reduce((a, b) => a + b.x.split(/\s+/).length, 0) / 200))} min de leitura</span>
     </div>
+    ${(() => {
+      const vk = versiculoDe(d); if (!vk) return "";
+      const url = linkBiblia(vk.ref);
+      const ref = url ? `<a href="${url}" target="_blank" rel="noopener" title="Abrir ${esc(vk.ref)} na Bíblia (ARA, YouVersion)">${esc(vk.ref)} ↗</a>` : esc(vk.ref);
+      return `<figure class="vk"><figcaption>Versículo-chave</figcaption><blockquote>“${esc(vk.texto.trim())}”</blockquote><cite>${ref}</cite></figure>`;
+    })()}
     ${d.pontos.length ? `
     <details class="roteiro" id="roteiro">
       <summary>Roteiro desta devocional</summary>
@@ -819,8 +832,8 @@ function toast(msg) {
 }
 
 /* ---------------- Capa do dia ----------------
-   Imagem para compartilhar: logo, nome do app, dia, tema, texto base e autor.
-   Só usa dados da devocional; nenhum texto bíblico é reproduzido. */
+   Imagem para compartilhar: logo, nome do app, dia, título, versículo-chave (ou texto base e tema) e autor.
+   O versículo vem de dados/versiculos.js: citação do próprio autor ou texto aprovado por ele. */
 const CAPA = {
   post:  { w: 1080, h: 1350 },
   story: { w: 1080, h: 1920 },
@@ -854,6 +867,45 @@ function ajustarTexto(ctx, texto, larguraMax, tamMax, tamMin, linhasMax, fonte) 
   }
 }
 
+/* Versículo-chave (dados/versiculos.js): citação do próprio autor ou escolha aprovada por ele. */
+function versiculoDe(d) {
+  const v = (window.VERSICULOS || {})[d.data];
+  return v && v.texto && v.texto.trim() ? v : null;
+}
+// Capa com versículo: Dia, título do dia (menor), traço, versículo em itálico e a referência
+function blocoVersiculo(ctx, titulo, vk, larg, story) {
+  const tit = ajustarTexto(ctx, titulo, larg, story ? 64 : 56, 40, story ? 4 : 3, t => `600 ${t}px Literata, Georgia, serif`);
+  const ver = ajustarTexto(ctx, `“${vk.texto.trim()}”`, larg, story ? 54 : 46, 28, story ? 13 : 9, t => `italic 400 ${t}px Literata, Georgia, serif`);
+  const eT = Math.round(tit.tam * 1.2), eV = Math.round(ver.tam * 1.42);
+  const alt = 34 + 28 + tit.tam + (tit.linhas.length - 1) * eT + 44 + 4 + 44 + ver.tam + (ver.linhas.length - 1) * eV + 70;
+  return { tit, ver, eT, eV, alt };
+}
+function desenharVersiculo(ctx, d, vk, titulo, { h, m, larg, topo, story }) {
+  const b = blocoVersiculo(ctx, titulo, vk, larg, story);
+  const ini = topo + 92 + 60, fim = h - (story ? 200 : 120) - 70;
+  let y = ini + Math.max(0, Math.round((fim - ini - b.alt) / 2)) + 34;
+  ctx.font = '600 34px Inter, system-ui, sans-serif';
+  ctx.fillStyle = "rgba(246,243,237,0.78)";
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "6px";
+  ctx.fillText(`DIA ${d.dia}`, m, y);
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  y += 28 + b.tit.tam;
+  ctx.fillStyle = CAPA.creme;
+  ctx.font = `600 ${b.tit.tam}px Literata, Georgia, serif`;
+  b.tit.linhas.forEach((l, i) => ctx.fillText(l, m, y + i * b.eT));
+  y += (b.tit.linhas.length - 1) * b.eT + 44;
+  ctx.fillStyle = "rgba(246,243,237,0.55)";
+  ctx.fillRect(m, y, 120, 4);
+  y += 4 + 44 + b.ver.tam;
+  ctx.fillStyle = CAPA.creme;
+  ctx.font = `italic 400 ${b.ver.tam}px Literata, Georgia, serif`;
+  b.ver.linhas.forEach((l, i) => ctx.fillText(l, m, y + i * b.eV));
+  y += (b.ver.linhas.length - 1) * b.eV + 70;
+  ctx.font = '600 36px Inter, system-ui, sans-serif';
+  ctx.fillStyle = "rgba(246,243,237,0.85)";
+  ctx.fillText(vk.ref, m, y);
+}
+
 async function desenharCapa(d, formato) {
   const { w, h } = CAPA[formato];
   const story = formato === "story";
@@ -861,7 +913,7 @@ async function desenharCapa(d, formato) {
   c.width = w; c.height = h;
   const ctx = c.getContext("2d");
   await Promise.all([
-    document.fonts.load('600 80px Literata'), document.fonts.load('400 40px Literata'),
+    document.fonts.load('600 80px Literata'), document.fonts.load('400 40px Literata'), document.fonts.load('italic 400 40px Literata'),
     document.fonts.load('600 32px Inter'), document.fonts.load('500 32px Inter')
   ]).catch(() => {});
   const logo = await carregarLogo().catch(() => null);
@@ -910,6 +962,9 @@ async function desenharCapa(d, formato) {
   const altSerie = serie ? 30 + serie.linhas.length * Math.round(serie.tam * 1.35) : 0;
   const altBloco = 60 + 40 + tema.linhas.length * entre + 50 + 60 + altSerie;
   let y = Math.round((h - altBloco) / 2) + (story ? 40 : 30);
+  const vk = versiculoDe(d);
+  if (vk) desenharVersiculo(ctx, d, vk, titulo, { w, h, m, larg, topo, story });
+  else {
 
   ctx.font = '600 34px Inter, system-ui, sans-serif';
   ctx.fillStyle = "rgba(246,243,237,0.78)";
@@ -934,6 +989,7 @@ async function desenharCapa(d, formato) {
     ctx.font = `500 ${serie.tam}px Inter, system-ui, sans-serif`;
     ctx.fillStyle = "rgba(246,243,237,0.68)";
     serie.linhas.forEach((l, i) => ctx.fillText(l, m, y + (i + 1) * Math.round(serie.tam * 1.35) - 6));
+  }
   }
 
   // Rodapé: autor e posição na pregação
