@@ -7,6 +7,7 @@
 
   O texto do autor não é reescrito: apenas as quebras de linha do PDF são
   unidas em parágrafos e os cabeçalhos (texto base, tema, data) são separados.
+  As únicas alterações de texto são as correções aprovadas em ferramentas/errata.json.
 #>
 param(
   [string]$Pdf = (Join-Path $PSScriptRoot "..\Devocionais.pdf"),
@@ -166,6 +167,41 @@ $final = foreach ($d in $ordered) {
   $i++
   $d.dia = $i
   $d
+}
+
+# --- 4. Aplica a errata aprovada (ferramentas/errata.json) ---
+# Cada item troca um trecho exato numa devocional (pela data). Falha se o trecho
+# não aparecer exatamente uma vez, para nenhuma correção se perder em silêncio.
+$errataArq = Join-Path $PSScriptRoot "errata.json"
+if (Test-Path $errataArq) {
+  $errata = ([IO.File]::ReadAllText($errataArq, [Text.Encoding]::UTF8) | ConvertFrom-Json).itens
+  $aplicadas = 0
+  foreach ($e in $errata) {
+    $d = $final | Where-Object { $_.data -eq $e.data } | Select-Object -First 1
+    if (-not $d) { throw "Errata (ponto $($e.ponto)): devocional de $($e.data) não encontrada." }
+    $alvos = @()
+    foreach ($b in $d.blocos) {
+      $n = 0; $p = 0
+      while (($p = $b.x.IndexOf($e.de, $p, [StringComparison]::Ordinal)) -ge 0) { $n++; $p += $e.de.Length }
+      if ($n) { $alvos += , @($b, $n) }
+    }
+    $total = ($alvos | ForEach-Object { $_[1] } | Measure-Object -Sum).Sum
+    if ($total -ne 1) { throw "Errata (ponto $($e.ponto)): '$($e.de)' aparece $total vez(es) em $($e.data); esperado 1." }
+    $b = $alvos[0][0]
+    $idx = $b.x.IndexOf($e.de, [StringComparison]::Ordinal)
+    $fim = $idx + $e.de.Length; $delta = $e.para.Length - $e.de.Length
+    $b.x = $b.x.Substring(0, $idx) + $e.para + $b.x.Substring($fim)
+    if ($b.Contains("b")) {
+      $b.b = @($b.b | ForEach-Object {
+        $s = $_[0]; $t = $_[1]
+        if ($s -ge $fim) { $s += $delta }
+        if ($t -ge $fim) { $t += $delta }
+        , @($s, $t)
+      })
+    }
+    $aplicadas++
+  }
+  "Errata: $aplicadas correções aplicadas."
 }
 
 $json = ConvertTo-Json @($final) -Depth 8 -Compress
