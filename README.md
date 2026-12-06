@@ -8,6 +8,7 @@ As devocionais aparecem em sequência (Dia 1, Dia 2…), sem data obrigatória d
 
 - `app/`: o site publicado (HTML, dados das devocionais, service worker, ícones)
 - `ferramentas/extrair-devocionais.ps1`: gera `app/dados/devocionais.js` a partir dos PDFs originais, mais as correções aprovadas de `ferramentas/errata.json` (requer Poppler)
+- `app/dados/apresentacao.js`: conteúdo da tela inicial (dedicatória do Pr. Eliezer e resumo da TULIP, com a fonte)
 - `ferramentas/gerar-icones.ps1`: gera os ícones do app
 - `ferramentas/servidor-local.ps1`: servidor para testar em `http://localhost:5173`
 

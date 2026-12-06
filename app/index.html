@@ -198,6 +198,41 @@
   :root[data-theme="escuro"] .capa-acoes .principal { color: #1A1B1D; }
   .capa-acoes .secundario { background: transparent; color: var(--accent); }
 
+  /* ---------- Tela inicial ---------- */
+  .inicio { position: fixed; inset: 0; z-index: 35; background: var(--bg); overflow-y: auto; display: none; }
+  .inicio.show { display: block; }
+  .inicio-in { max-width: 680px; margin: 0 auto; padding: max(40px, calc(env(safe-area-inset-top) + 24px)) 20px calc(56px + env(safe-area-inset-bottom)); }
+  .ini-topo { text-align: center; }
+  .ini-topo img { width: 88px; height: 88px; border-radius: 22px; box-shadow: var(--shadow); }
+  .ini-topo h1 { font-family: Literata, Georgia, serif; font-weight: 600; font-size: 34px; margin: 18px 0 6px; }
+  .ini-topo h1 span { color: var(--accent); }
+  .ini-topo p { margin: 0; color: var(--muted); font-size: 14.5px; }
+  .ini-acoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 26px 0 8px; }
+  .ini-acoes button { border-radius: 99px; padding: 13px 24px; font-weight: 600; font-size: 15px; border: 1px solid var(--accent); }
+  .ini-acoes .principal { background: var(--accent); color: #fff; }
+  :root[data-theme="escuro"] .ini-acoes .principal { color: #1A1B1D; }
+  .ini-acoes .secundario { background: transparent; color: var(--accent); }
+  .ini-sec { margin-top: 34px; }
+  .ini-sec > h2 { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0 0 12px; }
+  .dedicatoria { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 14px; padding: 20px 22px; }
+  .dedicatoria p { font-family: Literata, Georgia, serif; font-size: 17px; line-height: 1.75; margin: 0 0 .9em; }
+  .dedicatoria .ass { font-family: Literata, Georgia, serif; font-weight: 600; text-align: right; margin: 0; }
+  .dedicatoria.vazia p { font-style: italic; color: var(--muted); margin: 0; font-size: 15.5px; }
+  .ini-sec .intro { font-size: 15.5px; line-height: 1.65; margin: 0 0 16px; }
+  .tulip { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  .tulip li { display: flex; gap: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .tulip .letra { flex: none; width: 48px; height: 48px; border-radius: 12px; background: var(--accent); color: #fff; display: grid; place-items: center; font-family: Literata, Georgia, serif; font-weight: 600; font-size: 26px; }
+  :root[data-theme="escuro"] .tulip .letra { color: #1A1B1D; }
+  .tulip h3 { margin: 2px 0 2px; font-family: Literata, Georgia, serif; font-weight: 600; font-size: 17.5px; line-height: 1.3; }
+  .tulip .en { display: block; font-size: 12.5px; color: var(--muted); font-style: italic; margin-bottom: 8px; }
+  .tulip p { margin: 0; font-size: 15px; line-height: 1.6; }
+  .tulip .refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .ini-nota { font-size: 14px; line-height: 1.6; color: var(--muted); margin: 16px 0 6px; }
+  .ini-fonte { font-size: 13px; color: var(--muted); margin: 0; }
+  .ini-fonte a { color: var(--accent); }
+  .ini-rodape { text-align: center; margin-top: 34px; }
+  .home-btn { float: right; margin: -4px -8px 0 0; }
+
   /* Áreas seguras (entalhe e barra de gestos) quando instalado */
   .brand { padding-top: max(22px, calc(env(safe-area-inset-top) + 12px)); }
   .toolbar { padding-top: max(10px, env(safe-area-inset-top)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
@@ -220,6 +255,9 @@
 <div class="app" id="app" data-view="list">
   <aside class="sidebar">
     <div class="brand">
+      <button class="icon-btn home-btn" id="homeBtn" title="Tela inicial" aria-label="Tela inicial">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>
+      </button>
       <h1>Tulip <span>Devocionais</span></h1>
       <p id="autoria"></p>
     </div>
@@ -289,6 +327,7 @@
   <button class="rm" id="rmHl">Remover</button>
 </div>
 <div class="toast" id="toast"></div>
+<div class="inicio" id="inicio" role="region" aria-label="Tela inicial"><div class="inicio-in" id="inicioIn"></div></div>
 <div class="capa-fundo" id="capaFundo" role="dialog" aria-modal="true" aria-labelledby="capaTitulo">
   <div class="capa-caixa">
     <div class="capa-topo"><b id="capaTitulo">Capa do dia</b><button id="capaFechar" aria-label="Fechar">×</button></div>
@@ -311,6 +350,7 @@
 </div>
 
 <script src="dados/devocionais.js"></script>
+<script src="dados/apresentacao.js"></script>
 <script>
 /* ------------------------------------------------------------------
    Conteúdo: dados/devocionais.js, gerado por ferramentas/extrair-devocionais.ps1
@@ -942,6 +982,64 @@ $("#capaCompartilhar").onclick = async () => {
   }
 };
 
+/* ---------------- Tela inicial: dedicatória e TULIP (dados/apresentacao.js) ---------------- */
+const APRES = window.APRESENTACAO || {};
+function renderInicio() {
+  const next = DAYS.find(d => !isRead(d));
+  const comecou = DAYS.some(isRead);
+  const rotuloLer = !next ? "Ver os dias" : comecou ? `Continuar no Dia ${next.dia}` : "Começar no Dia 1";
+  const paras = (APRES.dedicatoria || "").trim().split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
+  const ded = paras.length
+    ? `<div class="dedicatoria">${paras.map(p => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("")}<p class="ass">${esc(AUTOR)}</p></div>`
+    : `<div class="dedicatoria vazia"><p>Em breve, uma palavra do ${esc(AUTOR)}.</p></div>`;
+  const t = APRES.tulip;
+  const ref = r => {
+    const url = linkBiblia(r);
+    return url ? `<a class="ref" href="${url}" target="_blank" rel="noopener" title="Abrir ${esc(r)} na Bíblia (ARA, YouVersion)">${esc(r)} <span class="ref-ver">ARA ↗</span></a>` : `<span class="ref">${esc(r)}</span>`;
+  };
+  const tulip = t ? `
+    <section class="ini-sec" aria-labelledby="tulipTit">
+      <h2 id="tulipTit">O que é TULIP</h2>
+      <p class="intro">${esc(t.intro)}</p>
+      <ol class="tulip">${t.pontos.map(p => `
+        <li><span class="letra" aria-hidden="true">${esc(p.letra)}</span><div>
+          <h3>${esc(p.nome)}</h3><span class="en">${esc(p.letra)} · ${esc(p.ingles)}</span>
+          <p>${esc(p.texto)}</p>
+          ${p.refs.length ? `<div class="refs">${p.refs.map(ref).join("")}</div>` : ""}
+        </div></li>`).join("")}
+      </ol>
+      <p class="ini-nota">${esc(t.nota)}</p>
+      <p class="ini-fonte">Resumo baseado em <a href="${esc(t.fonte.url)}" target="_blank" rel="noopener">${esc(t.fonte.titulo)}</a>.</p>
+    </section>` : "";
+  $("#inicioIn").innerHTML = `
+    <div class="ini-topo">
+      <img src="icones/logo-1024.png" alt="">
+      <h1>Tulip <span>Devocionais</span></h1>
+      <p>${TOTAL} devocionais · ${esc(AUTOR)}</p>
+    </div>
+    <div class="ini-acoes">
+      <button class="principal" data-ir="ler">${rotuloLer}</button>
+      <button class="secundario" data-ir="lista">Ver todos os dias</button>
+    </div>
+    <section class="ini-sec" aria-labelledby="dedTit"><h2 id="dedTit">Dedicatória</h2>${ded}</section>
+    ${tulip}
+    <div class="ini-acoes ini-rodape"><button class="principal" data-ir="ler">${rotuloLer}</button></div>`;
+}
+function mostrarInicio() {
+  stopAudio(); hidePop();
+  renderInicio();
+  $("#inicio").classList.add("show");
+  $("#inicio").scrollTop = 0;
+}
+$("#inicio").addEventListener("click", e => {
+  const b = e.target.closest("[data-ir]"); if (!b) return;
+  $("#inicio").classList.remove("show");
+  const next = DAYS.find(d => !isRead(d));
+  if (b.dataset.ir === "ler" && next) openDay(next.dia);
+  else app.dataset.view = "list";
+});
+$("#homeBtn").onclick = mostrarInicio;
+
 /* ---------------- Instalação (PWA) ---------------- */
 const instalado = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const ehIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -976,6 +1074,7 @@ $("#iosFechar").onclick = () => $("#iosDica").classList.remove("show");
 if (!dayBy(state.current)) state.current = 1;
 syncChips(); applyView(); syncVelocidade(); renderList(); renderArticle();
 if (matchMedia("(min-width: 821px)").matches) app.dataset.view = "reader";
+mostrarInicio();   // o app sempre abre pela tela inicial
 </script>
 </body>
 </html>
