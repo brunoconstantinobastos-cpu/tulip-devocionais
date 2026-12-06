@@ -7,7 +7,7 @@ As devocionais aparecem em sequência (Dia 1, Dia 2…), sem data obrigatória d
 ## Estrutura
 
 - `app/`: o site publicado (HTML, dados das devocionais, service worker, ícones)
-- `ferramentas/extrair-devocionais.ps1`: gera `app/dados/devocionais.js` a partir do PDF original (requer Poppler)
+- `ferramentas/extrair-devocionais.ps1`: gera `app/dados/devocionais.js` a partir dos PDFs originais, mais as correções aprovadas de `ferramentas/errata.json` (requer Poppler)
 - `ferramentas/gerar-icones.ps1`: gera os ícones do app
 - `ferramentas/servidor-local.ps1`: servidor para testar em `http://localhost:5173`
 

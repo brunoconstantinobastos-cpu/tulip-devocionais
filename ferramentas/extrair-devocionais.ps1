@@ -1,17 +1,22 @@
 ﻿<#
-  Extrai as devocionais de um PDF e gera app/dados/devocionais.js.
+  Extrai as devocionais de um ou mais PDFs e gera app/dados/devocionais.js.
   Requer Poppler (winget install --id oschwartz10612.Poppler -e).
 
   Uso:
-    powershell -ExecutionPolicy Bypass -File ferramentas\extrair-devocionais.ps1 [-Pdf Devocionais.pdf]
+    powershell -ExecutionPolicy Bypass -File ferramentas\extrair-devocionais.ps1 [-Pdf a.pdf,b.pdf]
+
+  Com vários PDFs, uma devocional (identificada pela data) vem do primeiro PDF
+  da lista em que aparece; os seguintes só acrescentam as que faltam.
 
   O texto do autor não é reescrito: apenas as quebras de linha do PDF são
   unidas em parágrafos e os cabeçalhos (texto base, tema, data) são separados.
   As únicas alterações de texto são as correções aprovadas em ferramentas/errata.json.
 #>
 param(
-  [string]$Pdf = (Join-Path $PSScriptRoot "..\Devocionais.pdf"),
-  [string]$Saida = (Join-Path $PSScriptRoot "..\app\dados\devocionais.js")
+  [string[]]$Pdf = @((Join-Path $PSScriptRoot "..\Devocionais.pdf"), (Join-Path $PSScriptRoot "..\Devocionais em Filipenses.pdf")),
+  [string]$Saida = (Join-Path $PSScriptRoot "..\app\dados\devocionais.js"),
+  [switch]$SemErrata,
+  [string]$DumpLinhas
 )
 $ErrorActionPreference = "Stop"
 
@@ -23,9 +28,12 @@ if (-not $exe) {
 }
 if (-not $exe) { throw "pdftohtml não encontrado. Instale o Poppler." }
 
+$devs = New-Object System.Collections.Generic.List[object]
+foreach ($arquivo in $Pdf) {
+$fonte = Split-Path $arquivo -Leaf
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("tulip-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory $tmp | Out-Null
-& $exe -xml -i -q -enc UTF-8 (Resolve-Path $Pdf) (Join-Path $tmp "dev") | Out-Null
+& $exe -xml -i -q -enc UTF-8 (Resolve-Path $arquivo) (Join-Path $tmp "dev") | Out-Null
 
 $settings = New-Object Xml.XmlReaderSettings
 $settings.DtdProcessing = [Xml.DtdProcessing]::Ignore
@@ -71,6 +79,11 @@ foreach ($page in $xml.pdf2xml.page) {
   }
 }
 
+if ($DumpLinhas) {
+  $lines | ForEach-Object { "{0,3} {1,4} r{2,4}/{3,4} {4} | {5}" -f $_.page, $_.top, $_.right, $_.maxRight, $(if ($_.allBold) { "B" } else { "-" }), $_.text } |
+    Set-Content -Encoding UTF8 $DumpLinhas
+}
+
 # --- 2. Separa as devocionais e monta parágrafos ---
 function Normalize([string]$s) { ($s -replace '\s+', ' ').Trim() }
 function DateIso([string]$s) {
@@ -79,9 +92,8 @@ function DateIso([string]$s) {
   $y = [int]$m.Groups[3].Value; if ($y -lt 100) { $y += 2000 }
   return "{0:D4}-{1:D2}-{2:D2}" -f $y, [int]$m.Groups[2].Value, [int]$m.Groups[1].Value
 }
-$secoes = '^(Aplicação|Conclusão|Oração)\s*[.:]?$'
+$secoes = '^(Aplicação|Aplicações|Conclusão|Oração|Reflexão)\s*[.:]?$'
 
-$devs = New-Object System.Collections.Generic.List[object]
 $cur = $null; $para = $null; $prev = $null
 
 function Close-Para {
@@ -121,7 +133,7 @@ foreach ($l in $lines) {
   if ($t -match '^5ª Igreja Presbiteriana') { continue }
   if ($t -match 'DEVOCIONAL DO CULTO EM\s*(.+)$') {
     if ($cur) { Close-Para; $devs.Add($cur) }
-    $cur = [ordered]@{ culto = (DateIso $Matches[1]); dataTexto = ""; data = $null; textoBase = ""; tema = ""; blocos = @(); bencao = ""; autor = ""; pagina = $l.page }
+    $cur = [ordered]@{ culto = (DateIso $Matches[1]); dataTexto = ""; data = $null; textoBase = ""; tema = ""; blocos = @(); bencao = ""; autor = ""; fonte = $fonte; pagina = $l.page }
     $para = $null; $prev = $l; continue
   }
   if (-not $cur) { continue }
@@ -130,18 +142,32 @@ foreach ($l in $lines) {
   if ($noCabecalho -and $t -cmatch '^Tema\s*:\s*(.+)$') { $cur.tema = Normalize $Matches[1]; $prev = $l; continue }
   if ($noCabecalho -and $t -cmatch '^Data:\s*(.+)$') { $cur.dataTexto = Normalize $Matches[1]; $cur.data = DateIso $Matches[1]; $prev = $l; continue }
   if ($t -match '^Deus te aben\S{1,2}oe!?$') { Close-Para; $cur.bencao = $t; $prev = $l; continue }
-  if ($t -match '^Pr\.? Eliezer$') { Close-Para; $cur.autor = $t; $prev = $l; continue }
+  if ($t -match '^\.?Pr\.? Eliezer$') { Close-Para; $cur.autor = ($t -replace '^\.', ''); $prev = $l; continue }
 
   $gap = if ($prev -and $prev.page -eq $l.page) { $l.top - $prev.top } else { 0 }
   $prevShort = $prev -and ($prev.right -lt $prev.maxRight - 45)
   # Fim de parágrafo: linha anterior curta e terminada em pontuação final
-  $prevEnd = $prevShort -and ($prev.text -match '[.!?:;”"»)]\s*$')
+  $prevPont = $prev -and ($prev.text -match '[.!?:;”"»)]\s*$')
+  $prevEnd = $prevShort -and $prevPont
+  $isShort = $l.right -lt $l.maxRight - 45
   $isSection = $t -match $secoes
   $isQuote = $t -match '^[“”"''(\[]'
+  $isLower = $t -cmatch '^\p{Ll}'
   # Tópicos numerados ("1.", "2º", "A.", "Em primeiro lugar") nem sempre estão em negrito no PDF
   $isNumbered = ($t -match '^(\d+\s*[.º]|[A-D]\.\s|Em (primeiro|segundo|terceiro|quarto) lugar)') -and
-                ($l.allBold -or $t.TrimEnd().EndsWith(".")) -and (-not $para -or $prevEnd -or $gap -gt 38)
-  $isHeading = $isSection -or $isNumbered -or ($l.allBold -and -not $isQuote -and ($l.right -lt $l.maxRight - 45) -and (-not $para -or $prevShort -or $gap -gt 38))
+                ($l.allBold -or $t.TrimEnd().EndsWith(".") -or ($isShort -and $gap -gt 38)) -and (-not $para -or $prevEnd -or $gap -gt 38)
+  # Linha curta toda em negrito, depois de uma frase terminada: título (mesmo que a linha anterior seja longa)
+  $isHeading = $isSection -or $isNumbered -or ($l.allBold -and -not $isQuote -and -not $isLower -and $isShort -and
+                 -not ($t -match '^(\d\s?)?\p{L}+\.?\s\d+[.:,]\s?\d') -and
+                 (-not $para -or $prevShort -or ($prevPont -and -not $prev.allBold) -or $gap -gt 38))
+
+  # Título em negrito que continua na linha seguinte: junta as duas linhas
+  $ultimo = if ($cur.blocos.Count) { $cur.blocos[-1] } else { $null }
+  if (-not $para -and $ultimo -and $ultimo.t -eq "h" -and -not $ultimo.secao -and $l.allBold -and $prev.allBold -and
+      -not $prevPont -and $gap -gt 0 -and $gap -le 30 -and -not $isSection -and -not $isNumbered) {
+    $ultimo.x = (($ultimo.x + " " + $t) -replace '\s*[.:]$', '').Trim()
+    $prev = $l; continue
+  }
 
   if ($isHeading) {
     Close-Para
@@ -159,9 +185,16 @@ foreach ($l in $lines) {
   $prev = $l
 }
 if ($cur) { Close-Para; $devs.Add($cur) }
+}  # fim do foreach ($arquivo in $Pdf)
 
-# --- 3. Ordena por data e numera como Dia 1, Dia 2… ---
-$ordered = $devs | Sort-Object { $_.data }
+# --- 3. Une os PDFs (a primeira ocorrência de cada data vence), ordena e numera ---
+$vistos = @{}
+$unicas = foreach ($d in $devs) {
+  if (-not $d.data) { throw "Devocional sem data em $($d.fonte), página $($d.pagina)." }
+  if ($vistos.ContainsKey($d.data)) { continue }
+  $vistos[$d.data] = $true; $d
+}
+$ordered = $unicas | Sort-Object { $_.data }
 $i = 0
 $final = foreach ($d in $ordered) {
   $i++
@@ -173,7 +206,7 @@ $final = foreach ($d in $ordered) {
 # Cada item troca um trecho exato numa devocional (pela data). Falha se o trecho
 # não aparecer exatamente uma vez, para nenhuma correção se perder em silêncio.
 $errataArq = Join-Path $PSScriptRoot "errata.json"
-if (Test-Path $errataArq) {
+if ((Test-Path $errataArq) -and -not $SemErrata) {
   $errata = ([IO.File]::ReadAllText($errataArq, [Text.Encoding]::UTF8) | ConvertFrom-Json).itens
   $aplicadas = 0
   foreach ($e in $errata) {
@@ -209,4 +242,4 @@ $header = "// Gerado por ferramentas/extrair-devocionais.ps1 em $(Get-Date -Form
 New-Item -ItemType Directory -Force (Split-Path $Saida) | Out-Null
 [IO.File]::WriteAllText($Saida, $header + "window.DEVOCIONAIS = " + $json + ";`n", (New-Object Text.UTF8Encoding($false)))
 "{0} devocionais gravadas em {1}" -f $i, (Resolve-Path $Saida)
-$final | ForEach-Object { "Dia {0,2}  {1}  pág.{2,2}  {3}  |  {4}" -f $_.dia, $_.data, $_.pagina, $_.textoBase, $_.tema }
+$final | ForEach-Object { "Dia {0,2}  {1}  {2} pág.{3,3}  {4}  |  {5}" -f $_.dia, $_.data, $_.fonte, $_.pagina, $_.textoBase, $_.tema }

@@ -359,9 +359,11 @@ function urlPassagem(livro, cap, versos) {
   const v = versos ? "." + versos : "";
   return `https://www.bible.com/pt/bible/${BIBLIA.id}/${livro}.${+cap}${v}.${BIBLIA.sigla}`;
 }
-// "17", "1-2", "17,18" → formato do bible.com ("17,18" vira "17-18" quando são seguidos)
+// "17", "1-2", "17,18" → formato do bible.com ("17,18" vira "17-18" quando são seguidos).
+// Trecho que passa para o capítulo seguinte ("17-4.1"): o bible.com não abre; usa o capítulo inteiro.
 function versosUsfm(v) {
   v = v.replace(/\s|–/g, m => m === "–" ? "-" : "");
+  if (/-\d+[.:]\d+$/.test(v)) return "";
   const c = v.match(/^(\d+),(\d+)$/);
   if (c) return +c[2] === +c[1] + 1 ? `${c[1]}-${c[2]}` : c[1];
   return v;
@@ -369,8 +371,9 @@ function versosUsfm(v) {
 
 /* Encontra referências no texto do autor e devolve as posições, sem alterar o texto.
    Reconhece "Filipenses 4.16", "(Fp 4.17)", "Lucas 6:38", "1Co 15.5-8", "II Coríntios 5.20",
-   "Judas1.3" e continuações do mesmo livro: "(2 Coríntios 1.3-11; 4.15-18)". */
-const RE_REF = /(?<![\p{L}\d])(?:(I{1,3}(?=\s)|[1-3])\s?)?(\p{L}\p{Ll}+)\s?(\d{1,3})[.:](\d{1,3}(?:\s?[-–]\s?\d{1,3})?(?:,\d{1,3})?)(?!\d)/gu;
+   "Judas1.3", "Ez. 34.2", "Ef 4. 22", "Filipenses 3.17-4.1" e continuações do mesmo livro:
+   "(2 Coríntios 1.3-11; 4.15-18)". */
+const RE_REF = /(?<![\p{L}\d])(?:(I{1,3}(?=\s)|[1-3])\s?)?(\p{L}\p{Ll}+)\.?\s?(\d{1,3})[.:]\s?(\d{1,3}(?:\s?[-–]\s?\d{1,3}(?:[.:]\d{1,3})?)?(?:,\d{1,3})?)(?!\d)/gu;
 const RE_CONT = /^(\s*;\s*)(\d{1,3})[.:](\d{1,3}(?:\s?[-–]\s?\d{1,3})?(?:,\d{1,3})?)(?!\d)/;
 function encontrarReferencias(texto, livroDoDia) {
   const achados = [];
@@ -397,12 +400,13 @@ function encontrarReferencias(texto, livroDoDia) {
 
 // "Filipenses 1.1-2" → https://www.bible.com/pt/bible/1608/PHP.1.1-2.ARA
 function linkBiblia(ref) {
-  const m = String(ref).trim().match(/^([1-3]?\s*[A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+)?)\s+(\d+)(?:[.:](\d+(?:-\d+)?))?$/);
+  const m = String(ref).trim().match(/^([1-3]?\s*[A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+)?)\s+(\d+)(?:[.:](\d+(?:\s*[-–]\s*\d+(?:[.:]\d+)?)?))?$/);
   if (!m) return null;
   const nome = m[1].normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ");
   const livro = LIVROS[nome];
   if (!livro) return null;
-  const trecho = m[3] ? `${m[2]}.${m[3]}` : m[2];
+  const versos = m[3] ? versosUsfm(m[3]) : "";
+  const trecho = versos ? `${m[2]}.${versos}` : m[2];
   return `https://www.bible.com/pt/bible/${BIBLIA.id}/${livro}.${trecho}.${BIBLIA.sigla}`;
 }
 
