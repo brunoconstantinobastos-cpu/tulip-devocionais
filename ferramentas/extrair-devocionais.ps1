@@ -60,6 +60,8 @@ foreach ($page in $xml.pdf2xml.page) {
   $maxRight = ($items | ForEach-Object { $_.left + $_.w } | Measure-Object -Maximum).Maximum
   foreach ($ln in ($pageLines | Sort-Object top)) {
     $segs = $ln.segs | Sort-Object left
+    # Marcador de lista da fonte Symbol (U+F0B7, invisível fora do Word) vira "• "
+    foreach ($s in $segs) { $s.txt = $s.txt -replace '\s*', '• ' }
     $text = (($segs | ForEach-Object { $_.txt }) -join "")
     $text = ($text -replace '\s+', ' ').Trim()
     if (-not $text) { continue }
@@ -174,7 +176,8 @@ foreach ($l in $lines) {
     $cur.blocos += [ordered]@{ t = "h"; x = ($t -replace '\s*[.:]$', '').Trim(); secao = [bool]$isSection }
     $prev = $l; continue
   }
-  $newPara = (-not $para) -or $prevEnd -or $gap -gt 38
+  # Item de lista ("• ...") sempre começa um parágrafo novo
+  $newPara = (-not $para) -or $prevEnd -or $gap -gt 38 -or $t.StartsWith("•")
   if ($newPara) { Close-Para; $para = @{ runs = @() } }
   else {
     # Junta com a linha anterior: hífen no fim da linha une sem espaço
@@ -203,15 +206,35 @@ $final = foreach ($d in $ordered) {
 }
 
 # --- 4. Aplica a errata aprovada (ferramentas/errata.json) ---
-# Cada item troca um trecho exato numa devocional (pela data). Falha se o trecho
+# Cada item age sobre um trecho exato numa devocional (pela data). Falha se o trecho
 # não aparecer exatamente uma vez, para nenhuma correção se perder em silêncio.
+#   tipo "trocar" (padrão): troca 'de' por 'para'
+#   tipo "separar": divide o parágrafo em dois, começando o segundo em 'de'
+#   tipo "titulo": 'de', no início do parágrafo, vira subtítulo
+#   campo (ex.: "dataTexto"): troca 'de' por 'para' num campo do cabeçalho
 $errataArq = Join-Path $PSScriptRoot "errata.json"
 if ((Test-Path $errataArq) -and -not $SemErrata) {
   $errata = ([IO.File]::ReadAllText($errataArq, [Text.Encoding]::UTF8) | ConvertFrom-Json).itens
   $aplicadas = 0
+  # Faixas em negrito [s,e] que caem em [ini,fim), deslocadas para começar em ini
+  function Recorta-Faixas($faixas, [int]$ini, [int]$fim) {
+    @($faixas | Where-Object { $_[1] -gt $ini -and $_[0] -lt $fim } |
+      ForEach-Object { , @(([math]::Max($_[0], $ini) - $ini), ([math]::Min($_[1], $fim) - $ini)) })
+  }
   foreach ($e in $errata) {
     $d = $final | Where-Object { $_.data -eq $e.data } | Select-Object -First 1
     if (-not $d) { throw "Errata (ponto $($e.ponto)): devocional de $($e.data) não encontrada." }
+    $tipo = if ($e.tipo) { $e.tipo } else { "trocar" }
+
+    # Campo do cabeçalho (ex.: "dataTexto"): troca simples
+    if ($e.campo) {
+      $v = [string]$d[$e.campo]
+      $n = ([regex]::Matches($v, [regex]::Escape($e.de))).Count
+      if ($n -ne 1) { throw "Errata (ponto $($e.ponto)): '$($e.de)' aparece $n vez(es) em $($e.campo) de $($e.data); esperado 1." }
+      $d[$e.campo] = $v.Replace($e.de, $e.para)
+      $aplicadas++; continue
+    }
+
     $alvos = @()
     foreach ($b in $d.blocos) {
       $n = 0; $p = 0
@@ -222,16 +245,46 @@ if ((Test-Path $errataArq) -and -not $SemErrata) {
     if ($total -ne 1) { throw "Errata (ponto $($e.ponto)): '$($e.de)' aparece $total vez(es) em $($e.data); esperado 1." }
     $b = $alvos[0][0]
     $idx = $b.x.IndexOf($e.de, [StringComparison]::Ordinal)
-    $fim = $idx + $e.de.Length; $delta = $e.para.Length - $e.de.Length
-    $b.x = $b.x.Substring(0, $idx) + $e.para + $b.x.Substring($fim)
-    if ($b.Contains("b")) {
-      $b.b = @($b.b | ForEach-Object {
-        $s = $_[0]; $t = $_[1]
-        if ($s -ge $fim) { $s += $delta }
-        if ($t -ge $fim) { $t += $delta }
-        , @($s, $t)
-      })
+    $bi = [array]::IndexOf(@($d.blocos), $b)
+    $lista = New-Object System.Collections.ArrayList
+    foreach ($x in $d.blocos) { [void]$lista.Add($x) }
+
+    if ($tipo -eq "trocar") {
+      $fim = $idx + $e.de.Length; $delta = $e.para.Length - $e.de.Length
+      $b.x = $b.x.Substring(0, $idx) + $e.para + $b.x.Substring($fim)
+      if ($b.Contains("b")) {
+        $b.b = @($b.b | ForEach-Object {
+          $s = $_[0]; $t = $_[1]
+          if ($s -ge $fim) { $s += $delta }
+          if ($t -ge $fim) { $t += $delta }
+          , @($s, $t)
+        })
+      }
     }
+    elseif ($tipo -eq "separar") {
+      # Divide o parágrafo em dois, começando o segundo no trecho indicado
+      if ($b.t -ne "p" -or $idx -eq 0) { throw "Errata (ponto $($e.ponto)): 'separar' precisa de um trecho no meio de um parágrafo." }
+      $esq = $b.x.Substring(0, $idx).TrimEnd()
+      $novo = [ordered]@{ t = "p"; x = $b.x.Substring($idx) }
+      if ($b.Contains("b")) {
+        $fb = Recorta-Faixas $b.b $idx $b.x.Length; if ($fb.Count) { $novo.b = $fb }
+        $fa = Recorta-Faixas $b.b 0 $esq.Length; if ($fa.Count) { $b.b = $fa } else { $b.Remove("b") }
+      }
+      if ($b.Contains("forte")) { $novo.forte = $true }
+      $b.x = $esq
+      $lista.Insert($bi + 1, $novo)
+    }
+    elseif ($tipo -eq "titulo") {
+      # O trecho do início do parágrafo passa a ser um subtítulo
+      if ($b.t -ne "p" -or $idx -ne 0) { throw "Errata (ponto $($e.ponto)): 'titulo' precisa de um trecho no início de um parágrafo." }
+      $resto = $b.x.Substring($e.de.Length).TrimStart()
+      $corte = $b.x.Length - $resto.Length
+      if ($b.Contains("b")) { $fb = Recorta-Faixas $b.b $corte $b.x.Length; if ($fb.Count) { $b.b = $fb } else { $b.Remove("b") } }
+      $b.x = $resto
+      $lista.Insert($bi, [ordered]@{ t = "h"; x = $e.de.Trim(); secao = $false })
+    }
+    else { throw "Errata (ponto $($e.ponto)): tipo '$tipo' desconhecido." }
+    $d.blocos = @($lista.ToArray())
     $aplicadas++
   }
   "Errata: $aplicadas correções aplicadas."
