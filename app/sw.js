@@ -1,6 +1,6 @@
 /* Service worker do Tulip Devocionais: guarda o app no aparelho para funcionar sem internet.
    Ao publicar uma nova versão do conteúdo ou do app, aumente VERSAO. */
-const VERSAO = "tulip-v14";
+const VERSAO = "tulip-v15";
 const FONTES = "tulip-fontes";
 const ARQUIVOS = [
   "./",
